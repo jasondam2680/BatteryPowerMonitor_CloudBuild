@@ -1,4 +1,22 @@
-# Battery Power Monitor v3.8 (P0 thương mại hóa: định danh Play, vá 5 lỗi đo, dọn nội dung)
+# Battery Power Monitor v3.9 (P1: MVVM + Room + DataStore, R8 + unit test)
+
+## Có gì mới ở v3.9 (xử lý các hạng mục P1 trong file audit thương mại hóa v3.7)
+
+**Tách kiến trúc MVVM + Room + DataStore (P1-1):**
+- `MainActivity.kt` 4.341 dòng tách thành các package dưới `com.jasondam.batterypowermonitor`: `data/` (Room + SettingsStore), `domain/` (logic thuần túy), `engine/` (TelemetryRepository, PrivilegedTelemetryEngine, shell Shizuku/Root, ChargingMonitorService), `ui/` (ViewModel + composables). `MainActivity.kt` chỉ còn entry point + theme + tạo ViewModel; không xóa file nào.
+- **Room** (`AppDatabase`, `SessionEntity`/`SampleEntity`, `SessionDao`): lịch sử phiên sạc + tối đa 120 mẫu/phiên (đúng số mẫu UI chart giữ; export đầy đủ từng giây vẫn nằm trong CSV). Migration 1 lần lúc mở app lần đầu: đọc chuỗi JSON cũ (`saved_sessions_v3_json` trong SharedPreferences), chèn vào Room, rồi xóa key — JSON hỏng thì bỏ qua, lỗi chèn thì thử lại lần sau.
+- **DataStore Preferences** (`SettingsStore`): lưu bền chế độ đặc quyền, auto-record, khoảng refresh, củ sạc tham chiếu (theo modelCode), số cell + bù áp tay, kết quả hiệu chuẩn dòng. Migration 1 lần từ SharedPreferences cũ (đánh dấu `settings_migrated`, xóa key cũ sau khi chép). Sau migration, SharedPreferences cũ trống hoàn toàn. Lưu ý: DataStore/Room đọc bất đồng bộ nên UI nhận giá trị mặc định trước rồi cập nhật khi dữ liệu bền về (khác v3.8 đọc sync trong `onCreate`).
+- **Domain thuần túy** (không `android.*`, unit test được): `UnitNormalizers` (chia thẳng 1e6), `ProbeOutputParser` (gom 2 khối parse Shizuku/Root trùng nhau thành 1 hàm + nhãn `dumpsys_negotiated`), `PowerFormulas` (`P_bat = V_tổng × I`, bù áp, nhận diện 1S/2S), `CurrentUnitCalibrator` (học scale/dấu dòng từ `CHARGE_COUNTER`, đồng hồ chích được để test), `CsvUtils` (RFC 4180), `ProtocolDetection` (suy luận chuẩn sạc, chuyển nguyên vẹn khỏi catalog).
+- **ViewModel** (`BatteryMonitorViewModel : AndroidViewModel`): facade mỏng — UI chỉ nói chuyện với ViewModel, state là StateFlow từ repo, action chuyển xuống repo. Repo khởi tạo trong `ViewModel.init`; `ChargingMonitorService.onCreate` cũng gọi `TelemetryRepository.init` (idempotent) để service chạy độc lập vẫn có repo.
+- Hành vi đo lường giữ nguyên v3.8: FGS chỉ chạy khi sạc/ghi (UI poll sticky `ACTION_BATTERY_CHANGED` khi service chưa chạy), calibrator (≥30s, ≥3 mAh), `bindUserService` trước + reflection fallback, hệ số bù áp (1 tự động, 2 chỉ khi bật tay), CSV `BufferedWriter` + `csvEsc`, đồ thị 2 đường P_bat/P_vbus, catalog 29 mẫu, notification dùng `BuildConfig.VERSION_NAME`, nút xóa lịch sử có `AlertDialog`.
+
+**Build Release, R8 + unit test (P1-2, một phần):**
+- `versionCode` 14, `versionName` "3.9"; artifact CI đổi thành `BatteryPowerMonitor-v3.9-debug-apk`.
+- **R8 chỉ bật ở bản release** (`isMinifyEnabled = true` + `proguard-rules.pro`): giữ `dev.rikka.shizuku.**` (reflection `Shizuku.newProcess`), `IShellService` + Stub/Proxy/Default (AIDL), `ShellUserService` / `ChargingMonitorService` / `MainActivity` (khai báo trong manifest), Room entity/DAO + data class domain. Debug giữ nguyên không minify.
+- **Unit test JUnit4** (`app/src/test/...`, 38 test, chạy bằng `./gradlew testDebugUnitTest`): calibrator (học scale µA/mA + dấu đảo, đồng hồ giả), normalizer (trường hợp 40.000µA/µV của lỗi cũ), công thức P_bat + bù áp + nhận diện cell, protocol detection (cờ kernel PD/QC/dumpsys + ngưỡng công suất), `csvEsc`, parser probe. CI chạy test trước khi build debug, rồi build thêm release **không ký** (`assembleRelease`) để kiểm chứng R8, upload artifact thứ hai `BatteryPowerMonitor-v3.9-release-apk`.
+- **Chưa làm (theo quyết định của anh):** không ký `.aab`, không keystore, không GitHub Secrets signing, không Crashlytics/Firebase. Không làm P2 (i18n, Dark Mode, cỡ chữ).
+
+**Giới hạn còn lại (CI cần kiểm chứng):** Room/KSP sinh code (`AppDatabase_Impl`) và R8 chỉ được kiểm chứng thật khi CI build (kotlinc CLI không chạy KSP); `bindUserService` vẫn chưa test trên máy thật (Shizuku ẩn); calibrator cần 30–60s sạc đầu tiên để học theo máy.
 
 ## Có gì mới ở v3.8 (xử lý các hạng mục P0 trong file audit thương mại hóa v3.7)
 

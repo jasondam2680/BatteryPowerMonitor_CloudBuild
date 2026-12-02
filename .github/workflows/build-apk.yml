@@ -33,10 +33,21 @@ jobs:
           fi
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           gradle wrapper --gradle-version 8.7 --no-daemon
+          # v3.9 (P1-2): unit test cho logic thuần túy (domain) trước khi build.
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
           ./gradlew assembleDebug --no-daemon --stacktrace
+          # v3.9 (P1-2): build release KHÔNG ký để kiểm chứng R8
+          # (isMinifyEnabled + proguard-rules.pro) — chưa có keystore/signing.
+          ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Upload APK Artifact
+      - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BatteryPowerMonitor-v3.8-debug-apk
+          name: BatteryPowerMonitor-v3.9-debug-apk
           path: "**/app/build/outputs/apk/debug/app-debug.apk"
+
+      - name: Upload Release APK Artifact (unsigned, R8 check only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryPowerMonitor-v3.9-release-apk
+          path: "**/app/build/outputs/apk/release/app-release-unsigned.apk"

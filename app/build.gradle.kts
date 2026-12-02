@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -11,13 +12,20 @@ android {
         applicationId = "com.jasondam.batterypowermonitor"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "3.8"
+        versionCode = 14
+        versionName = "3.9"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // v3.9 (P1-2): R8 chỉ bật ở bản release, kèm proguard-rules.pro
+            // (giữ Shizuku reflection, IShellService AIDL, service/activity,
+            // Room entity/DAO). Debug giữ nguyên không minify để dễ debug.
+            isMinifyEnabled = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
     compileOptions {
@@ -50,4 +58,16 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+
+    // v3.9 (P1-1): Room (lịch sử phiên + mẫu đo) + DataStore Preferences
+    // (cài đặt bền) + ViewModel (MVVM). Room dùng KSP để sinh code lúc build.
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.3")
+
+    // v3.9 (P1-2): unit test cho logic thuần túy (domain) — JUnit4.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlin:kotlin-test:1.9.24")
 }
