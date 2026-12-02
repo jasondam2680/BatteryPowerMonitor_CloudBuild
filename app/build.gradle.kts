@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace = "com.example.batterypowermonitor"
-    compileSdk = 34
+    namespace = "com.jasondam.batterypowermonitor"
+    compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.batterypowermonitor"
+        applicationId = "com.jasondam.batterypowermonitor"
         minSdk = 24
-        targetSdk = 34
-        versionCode = 12
-        versionName = "3.7"
+        targetSdk = 35
+        versionCode = 13
+        versionName = "3.8"
     }
 
     buildTypes {
@@ -44,7 +44,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }
