@@ -1,0 +1,17 @@
+<!-- v3.8: ảnh vector nội bộ cho củ sạc trong catalog, thay cho ảnh hotlink
+     từ CDN hãng (bản quyền + link-rot). Tô màu theo hãng qua ColorFilter.tint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <!-- Thân củ sạc -->
+    <path
+        android:fillColor="@android:color/black"
+        android:pathData="M7,3h10v3h-1v3h1a2,2 0 0,1 2,2v8a2,2 0 0,1 -2,2H7a2,2 0 0,1 -2,-2v-8a2,2 0 0,1 2,-2h1V6H7z" />
+    <!-- Tia sét -->
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M13,9l-4,5h2.5L10,18l5,-6h-2.5z" />
+</vector>
