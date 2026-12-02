@@ -29,6 +29,10 @@ android {
     }
     buildFeatures {
         compose = true
+        // v3.8: AGP 8.5.2 mặc định TẮT sinh BuildConfig (MainActivity dùng
+        // BuildConfig.VERSION_NAME) — phải bật rõ, nếu không CI lỗi
+        // "Unresolved reference: BuildConfig".
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
