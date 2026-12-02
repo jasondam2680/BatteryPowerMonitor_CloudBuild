@@ -1,4 +1,27 @@
-# Battery Power Monitor v3.7 (1S tự nhận diện, CSV thêm áp đàm phán)
+# Battery Power Monitor v3.8 (P0 thương mại hóa: định danh Play, vá 5 lỗi đo, dọn nội dung)
+
+## Có gì mới ở v3.8 (xử lý các hạng mục P0 trong file audit thương mại hóa v3.7)
+
+**Định danh & Play Store:**
+- `applicationId` đổi từ `com.example.batterypowermonitor` → `com.jasondam.batterypowermonitor` (đổi package + namespace + thư mục mã nguồn). **Cài mới hoàn toàn — máy đã cài bản cũ sẽ KHÔNG update đè lên được.**
+- `targetSdk` / `compileSdk` 34 → **35**; `versionCode` 13.
+- **Foreground Service chỉ chạy khi đang sạc hoặc đang ghi phiên đo** (trước đây tự chạy ngay khi mở app, `START_STICKY` chạy nền vô hạn). Khi app mở mà service chưa chạy, UI poll nhẹ sticky `ACTION_BATTERY_CHANGED` mỗi 1s để vẫn hiện số liệu khi rút sạc; cắm sạc (hoặc bấm ghi tay) thì service mới khởi động; rút sạc + không ghi thì service tự dừng sau 3 tick. Lưu ý: cắm sạc lúc app chưa từng mở thì không tự ghi — mở app 1 lần rồi cắm sạc (hoặc để service đang chạy) mới ghi tự động.
+- **Privacy Policy** mới: `PRIVACY.md` (chưa có URL công khai — đăng lên GitHub Pages của repo rồi điền link vào Play Console).
+- Số phiên bản đồng bộ qua `BuildConfig.VERSION_NAME` (tiêu đề notification); label app bỏ số phiên bản; tên artifact CI đổi thành `BatteryPowerMonitor-v3.8-debug-apk`.
+
+**Vá 5 lỗi logic đo lường:**
+1. **2S nhân đôi (lần 2):** tách *cấu trúc pin* (1S/2S) khỏi *hệ số bù điện áp* — V_bat đã là tổng áp nên `P_bat = V_tổng × I`, không nhân số cell. Chỉ khi máy 2S báo áp 1 cell (~4V) thì người dùng bật tay toggle "Bù áp ×2" (chỉ hiện khi đang 2S). Lựa chọn cell + hệ số bù được lưu lại khi khởi động lại.
+2. **Sai đơn vị µA/mA:** bỏ ngưỡng cứng 50.000 — `CURRENT_NOW` hiệu chuẩn 1 lần theo máy bằng cách so dòng thô với delta `CHARGE_COUNTER` (µAh) trong lúc sạc (học scale µA/mA + dấu đảo, nhớ vào SharedPreferences; trước khi học xong thì theo hợp đồng AOSP: µA, dương khi sạc). `normalizeUnitToAmp/Volt` đổi sang chia thẳng 1e6 (mọi nguồn sysfs/dumpsys đều là µV/µA theo hợp đồng). `accumulatedMah` bỏ `abs()` — xả ròng trừ vào tổng.
+3. **Ghi thủ công tự dừng + race:** thêm cờ `_isManualSession` — phiên ghi tay (kể cả đo xả) không bị auto-stop khi rút sạc, và vẫn ghi mẫu lúc xả. Mọi thao tác đổi state phiên ghi bọc `synchronized(sessionLock)` (UI thread + service loop IO). `onDestroy()` của service giờ finalize phiên đang ghi + hủy shell.
+4. **Root kẹt timeout + reflection Shizuku:** `RootShellSession` thường trực (mirror `ShizukuShellSession`: 1 process `su`, nonce marker, timeout thật, xả stderr) thay cho spawn `su -c` mỗi giây; probe Root cache 2s/lần như Shizuku. **Shizuku chuyển sang `bindUserService()` chính thức** (`ShellUserService : Service` + `IShellService.aidl` với `destroy() = 16777114`, shell `sh` thường trực trong tiến trình server) — đã kiểm chứng javadoc chính thức; đường reflection cũ giữ làm fallback khi bind chưa xong/lỗi. Cần test trên máy thật (Shizuku ẩn) trước khi coi là xong.
+5. **CSV + đồ thị:** 1 `BufferedWriter` giữ mở suốt phiên (flush mỗi 10 mẫu, đóng khi finalize) thay vì mở/đóng file mỗi mẫu; escape dấu `"` theo RFC 4180. Đồ thị tách 2 đường **P_bat (xanh)** và **P_vbus (cam)** kèm nhãn trục Y (W) + trục X (60 mẫu gần nhất) + chú thích màu.
+
+**Làm sạch nội dung & ảnh:**
+- Viết lại copy catalog trung lập (bỏ "đừng ghi GaN", "ảnh do anh Jason cung cấp", "ngoại lệ theo yêu cầu", "do anh Jason đính chính").
+- Xóa toàn bộ 29 ảnh hotlink CDN hãng; catalog dùng vector nội bộ `ic_charger_generic.xml` tô màu theo hãng. Xóa dependency Coil + quyền `INTERNET` (app không còn dùng mạng).
+- Nút "Xóa sạch lịch sử & File CSV" giờ hỏi xác nhận bằng `AlertDialog` trước khi xóa.
+
+**Giới hạn còn lại (cần test trên máy thật):** `bindUserService` chưa được test trên máy (Shizuku ẩn của anh); calibrator đơn vị cần 30–60s sạc đầu tiên để học theo máy; máy 2S báo áp 1 cell cần bật toggle bù áp tay; `normalizeUnitToAmp/Volt` giả định mọi node sysfs trả µV/µA (node nào trả mA/mV sẽ đọc nhỏ hơn 1000 lần — chưa gặp).
 
 ## Có gì mới ở v3.7 (sửa P_bat nhân đôi + ghi áp đàm phán vào CSV, theo log sạc ngày 10/11)
 
