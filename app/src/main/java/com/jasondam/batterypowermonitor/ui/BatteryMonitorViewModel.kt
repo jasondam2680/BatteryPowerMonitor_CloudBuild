@@ -4,12 +4,18 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import com.jasondam.batterypowermonitor.domain.AppPrivilegeMode
+import com.jasondam.batterypowermonitor.domain.BatteryAlertConfig
+import com.jasondam.batterypowermonitor.domain.BatteryEtaAndHealth
 import com.jasondam.batterypowermonitor.domain.BatteryTelemetry
 import com.jasondam.batterypowermonitor.domain.ChargerSpecProfile
 import com.jasondam.batterypowermonitor.domain.ChargingSessionRecord
 import com.jasondam.batterypowermonitor.domain.LogSample
+import com.jasondam.batterypowermonitor.domain.SysfsProbeReport
+import com.jasondam.batterypowermonitor.engine.PrivilegedTelemetryEngine
 import com.jasondam.batterypowermonitor.engine.TelemetryRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * ViewModel mỏng (v3.9, MVVM): UI chỉ nói chuyện với lớp này.
@@ -41,16 +47,54 @@ class BatteryMonitorViewModel(application: Application) : AndroidViewModel(appli
     val referenceCharger: StateFlow<ChargerSpecProfile> = TelemetryRepository.referenceCharger
     val savedSessions: StateFlow<List<ChargingSessionRecord>> = TelemetryRepository.savedSessions
     val statusBanner: StateFlow<String> = TelemetryRepository.statusBanner
+    val alertConfig: StateFlow<BatteryAlertConfig> = TelemetryRepository.alertConfig
+    val activeAlertMessage: StateFlow<String?> = TelemetryRepository.activeAlertMessage
+    val etaAndHealth: StateFlow<BatteryEtaAndHealth> = TelemetryRepository.etaAndHealth
+    val wizardCompleted: StateFlow<Boolean> = TelemetryRepository.wizardCompleted
+    val settingsLoaded: StateFlow<Boolean> = TelemetryRepository.settingsLoaded
+    val hudRunning: StateFlow<Boolean> = TelemetryRepository.hudRunning
+    val hudOpacity: StateFlow<Float> = TelemetryRepository.hudOpacity
 
     fun toMa(rawCurrent: Int, isCharging: Boolean, chargeCounterMicroAh: Int?): Float =
         TelemetryRepository.toMa(rawCurrent, isCharging, chargeCounterMicroAh)
 
     fun autoDetectCells(vBatVolt: Float) = TelemetryRepository.autoDetectCells(vBatVolt)
 
-    fun updateTelemetrySnapshot(context: Context, newSnap: BatteryTelemetry) =
-        TelemetryRepository.updateTelemetrySnapshot(context, newSnap)
+    fun updateTelemetrySnapshot(
+        context: Context,
+        newSnap: BatteryTelemetry,
+        chargeCounterMicroAh: Int? = null,
+    ) = TelemetryRepository.updateTelemetrySnapshot(context, newSnap, chargeCounterMicroAh)
+
+    fun updateAlertConfig(config: BatteryAlertConfig) = TelemetryRepository.updateAlertConfig(config)
+
+    fun dismissActiveAlert() = TelemetryRepository.dismissActiveAlert()
+
+    fun applyQuickCalibration(scale: Float, sign: Float) =
+        TelemetryRepository.applyQuickCalibration(scale, sign)
+
+    fun markWizardCompleted() = TelemetryRepository.markWizardCompleted()
+
+    fun setHudOpacity(opacity: Float) = TelemetryRepository.setHudOpacity(opacity)
+
+    fun startFloatingHud(context: Context) = TelemetryRepository.startFloatingHud(context)
+
+    fun stopFloatingHud(context: Context) = TelemetryRepository.stopFloatingHud(context)
+
+    suspend fun loadSessionSamples(record: ChargingSessionRecord): List<LogSample> =
+        TelemetryRepository.loadSessionSamples(record)
 
     fun setPrivilegeMode(mode: AppPrivilegeMode) = TelemetryRepository.setPrivilegeMode(mode)
+
+    /**
+     * v3.9.1: probe theo chế độ đang chọn khi service chưa chạy (trước đây vòng
+     * poll UI chỉ chép lại report mặc định = "Phổ thông"). su/dumpsys có thể chờ
+     * tới 20s (hộp thoại Superuser) nên bắt buộc chạy trên Dispatchers.IO.
+     */
+    suspend fun probePrivileged(mode: AppPrivilegeMode): SysfsProbeReport =
+        withContext(Dispatchers.IO) {
+            PrivilegedTelemetryEngine.probeByMode(mode, getApplication<Application>())
+        }
 
     fun setCellSeriesCount(count: Int) = TelemetryRepository.setCellSeriesCount(count)
 

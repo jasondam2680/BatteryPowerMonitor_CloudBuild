@@ -48,6 +48,16 @@ class SettingsStore(private val context: Context) {
         val KEY_CURRENT_CALIBRATED = booleanPreferencesKey("current_calibrated")
         val KEY_SETTINGS_MIGRATED = booleanPreferencesKey("settings_migrated")
 
+        // v3.11: cảnh báo bảo vệ pin + sức khỏe pin không cần Root + Wizard 10s.
+        val KEY_ALERTS_ENABLED = booleanPreferencesKey("alerts_enabled")
+        val KEY_TARGET_CHARGE_PCT = intPreferencesKey("target_charge_pct")
+        val KEY_OVERHEAT_TEMP_C = floatPreferencesKey("overheat_temp_c")
+        val KEY_ALERT_DROP_5V = booleanPreferencesKey("alert_drop_5v")
+        val KEY_EST_FULL_MAH = floatPreferencesKey("est_full_mah")
+        val KEY_HEALTH_CYCLES = intPreferencesKey("health_cycles")
+        val KEY_WIZARD_COMPLETED = booleanPreferencesKey("wizard_completed")
+        val KEY_HUD_OPACITY = floatPreferencesKey("hud_opacity")
+
         // Tên key SharedPreferences cũ (v3.8, TelemetryRepository).
         private const val LEGACY_PREFS_NAME = "battery_monitor_v3_prefs"
         private const val LEGACY_KEY_PRIVILEGE_MODE = "selected_privilege_mode_id"
@@ -73,7 +83,15 @@ class SettingsStore(private val context: Context) {
         val compensationManual: Boolean = false,
         val currentScale: Float = 1000f,
         val currentSign: Float = 1f,
-        val currentCalibrated: Boolean = false
+        val currentCalibrated: Boolean = false,
+        val alertsEnabled: Boolean = true,
+        val targetChargePercent: Int = 80,
+        val overheatTempC: Float = 42.0f,
+        val alertVoltageDrop5v: Boolean = true,
+        val estimatedFullMah: Float = 0f,
+        val healthCyclesCount: Int = 0,
+        val wizardCompleted: Boolean = false,
+        val hudOpacity: Float = 0.85f,
     )
 
     val settingsFlow: Flow<SettingsSnapshot> = context.dataStore.data
@@ -89,7 +107,15 @@ class SettingsStore(private val context: Context) {
                 compensationManual = prefs[KEY_COMPENSATION_MANUAL] ?: false,
                 currentScale = prefs[KEY_CURRENT_SCALE] ?: 1000f,
                 currentSign = prefs[KEY_CURRENT_SIGN] ?: 1f,
-                currentCalibrated = prefs[KEY_CURRENT_CALIBRATED] ?: false
+                currentCalibrated = prefs[KEY_CURRENT_CALIBRATED] ?: false,
+                alertsEnabled = prefs[KEY_ALERTS_ENABLED] ?: true,
+                targetChargePercent = (prefs[KEY_TARGET_CHARGE_PCT] ?: 80).coerceIn(70, 95),
+                overheatTempC = (prefs[KEY_OVERHEAT_TEMP_C] ?: 42.0f).coerceIn(38f, 50f),
+                alertVoltageDrop5v = prefs[KEY_ALERT_DROP_5V] ?: true,
+                estimatedFullMah = prefs[KEY_EST_FULL_MAH] ?: 0f,
+                healthCyclesCount = prefs[KEY_HEALTH_CYCLES] ?: 0,
+                wizardCompleted = prefs[KEY_WIZARD_COMPLETED] ?: false,
+                hudOpacity = (prefs[KEY_HUD_OPACITY] ?: 0.85f).coerceIn(0.35f, 1.0f),
             )
         }
         .catch { e ->
@@ -128,6 +154,30 @@ class SettingsStore(private val context: Context) {
             it[KEY_CURRENT_SIGN] = sign
             it[KEY_CURRENT_CALIBRATED] = calibrated
         }
+    }
+
+    suspend fun setAlertSettings(enabled: Boolean, targetPct: Int, overheatC: Float, drop5v: Boolean) {
+        context.dataStore.edit {
+            it[KEY_ALERTS_ENABLED] = enabled
+            it[KEY_TARGET_CHARGE_PCT] = targetPct.coerceIn(70, 95)
+            it[KEY_OVERHEAT_TEMP_C] = overheatC.coerceIn(38f, 50f)
+            it[KEY_ALERT_DROP_5V] = drop5v
+        }
+    }
+
+    suspend fun setRootlessHealth(estFullMah: Float, cycles: Int) {
+        context.dataStore.edit {
+            it[KEY_EST_FULL_MAH] = estFullMah
+            it[KEY_HEALTH_CYCLES] = cycles
+        }
+    }
+
+    suspend fun setWizardCompleted(completed: Boolean) {
+        context.dataStore.edit { it[KEY_WIZARD_COMPLETED] = completed }
+    }
+
+    suspend fun setHudOpacity(opacity: Float) {
+        context.dataStore.edit { it[KEY_HUD_OPACITY] = opacity.coerceIn(0.35f, 1.0f) }
     }
 
     /** Migration 1 lần từ SharedPreferences cũ; trả true nếu đã migrate. */

@@ -12,8 +12,8 @@ android {
         applicationId = "com.jasondam.batterypowermonitor"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
-        versionName = "3.9"
+        versionCode = 19
+        versionName = "3.12"
     }
 
     buildTypes {

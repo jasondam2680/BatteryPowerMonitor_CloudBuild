@@ -50,6 +50,17 @@ class CurrentUnitCalibrator(
         }
     }
 
+    /** v3.11: áp dụng kết quả từ Wizard hiệu chuẩn 10 giây và báo lưu DataStore. */
+    fun applyManualCalibration(scale: Float, sign: Float) {
+        synchronized(lock) {
+            currentScale = if (scale == 1f) 1f else DEFAULT_SCALE
+            currentSign = if (sign < 0f) -1f else 1f
+            isCalibrated = true
+            samples.clear()
+        }
+        onCalibrated?.invoke(currentScale, currentSign)
+    }
+
     /** Đổi dòng thô (CURRENT_NOW) sang mA có dấu (dương = đang sạc).
      * Trước khi hiệu chuẩn xong thì theo hợp đồng AOSP (µA, dương khi sạc). */
     fun toMa(rawCurrent: Int, isCharging: Boolean, chargeCounterMicroAh: Int?): Float {

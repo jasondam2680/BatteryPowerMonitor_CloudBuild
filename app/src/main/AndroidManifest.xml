@@ -4,10 +4,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="true"
-        android:label="Đo Công Suất Sạc"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:icon="@mipmap/ic_launcher"
@@ -24,7 +25,7 @@
         </activity>
 
         <service
-            android:name=".ChargingMonitorService"
+            android:name=".engine.ChargingMonitorService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse">
@@ -37,9 +38,14 @@
              (bindUserService). Shizuku server khởi động service này trong tiến
              trình riêng với UID shell/root; exported=true để server bind được. -->
         <service
-            android:name=".ShellUserService"
+            android:name=".engine.ShellUserService"
             android:enabled="true"
             android:exported="true" />
+
+        <service
+            android:name=".engine.FloatingHudService"
+            android:enabled="true"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

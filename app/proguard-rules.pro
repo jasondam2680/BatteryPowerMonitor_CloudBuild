@@ -14,13 +14,17 @@
 # - ChargerSpecProfile / BatteryTelemetry / LogSample / ChargingSessionRecord:
 #   data class dùng khắp UI + repo; giữ để tránh lỗi serialize/mapping lạ.
 
--keep class dev.rikka.shizuku.** { *; }
+# v3.9.1: package Java thật của Shizuku là rikka.shizuku.* ("dev.rikka" chỉ là
+# group Maven) — rule cũ không giữ được gì, làm gãy reflection newProcess ở release.
+-keep class rikka.shizuku.** { *; }
+-keep class moe.shizuku.** { *; }
 
 -keep class com.jasondam.batterypowermonitor.IShellService { *; }
 -keep class com.jasondam.batterypowermonitor.IShellService$* { *; }
 
 -keep class com.jasondam.batterypowermonitor.engine.ShellUserService { *; }
 -keep class com.jasondam.batterypowermonitor.engine.ChargingMonitorService { *; }
+-keep class com.jasondam.batterypowermonitor.engine.FloatingHudService { *; }
 -keep class com.jasondam.batterypowermonitor.MainActivity { *; }
 
 -keep class com.jasondam.batterypowermonitor.data.SessionEntity { *; }

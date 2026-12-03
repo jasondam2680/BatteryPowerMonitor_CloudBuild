@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // ============================================================================
 // 5. SINGLETON REPOSITORY (GIỮ TRẠNG THÁI QUA XOAY MÀN HÌNH + STREAMING CSV)
@@ -53,11 +54,27 @@ object TelemetryRepository {
         }
     )
 
+    // v3.11: cảnh báo bảo vệ pin + ước tính độ chai pin không cần Root.
+    private val alertEvaluator = BatteryAlertEvaluator()
+    private val healthEstimator = RootlessHealthEstimator(
+        onHealthUpdated = { estMah, cycles ->
+            repoScope.launch {
+                if (::settingsStore.isInitialized) {
+                    settingsStore.setRootlessHealth(estMah, cycles)
+                }
+            }
+        }
+    )
+    @Volatile
+    private var deviceDesignCapacityMah: Float = 0f
+
     /** Khởi tạo 1 lần (idempotent): Room + DataStore + migration cũ → mới. */
     fun init(context: Context) {
         if (initialized) return
         initialized = true
         val appContext = context.applicationContext
+        deviceDesignCapacityMah = readDesignCapacityMah(appContext)
+        BatteryAlertNotifier.ensureChannel(appContext)
         sessionRepository = SessionRepository(AppDatabase.getInstance(appContext).sessionDao(), appContext)
         settingsStore = SettingsStore(appContext)
         repoScope.launch {
@@ -85,7 +102,25 @@ object TelemetryRepository {
             _compensationManual.value = false
         }
         calibrator.restore(snap.currentScale, snap.currentSign, snap.currentCalibrated)
+        _alertConfig.value = BatteryAlertConfig(
+            alertsEnabled = snap.alertsEnabled,
+            targetChargePercent = snap.targetChargePercent,
+            overheatTempC = snap.overheatTempC,
+            alertVoltageDrop5v = snap.alertVoltageDrop5v,
+        )
+        healthEstimator.restore(snap.estimatedFullMah, snap.healthCyclesCount)
+        _wizardCompleted.value = snap.wizardCompleted || snap.currentCalibrated
+        _hudOpacity.value = snap.hudOpacity
+        _settingsLoaded.value = true
+        refreshEtaAndHealth(_telemetry.value, null)
     }
+
+    private fun readDesignCapacityMah(context: Context): Float = runCatching {
+        val profileClass = Class.forName("com.android.internal.os.PowerProfile")
+        val profile = profileClass.getConstructor(Context::class.java).newInstance(context)
+        val cap = (profileClass.getMethod("getBatteryCapacity").invoke(profile) as? Double)?.toFloat() ?: 0f
+        if (cap in 1000f..15_000f) cap else 0f
+    }.getOrDefault(0f)
 
     private val _privilegeMode = MutableStateFlow(AppPrivilegeMode.NORMAL_USER)
     val privilegeMode: StateFlow<AppPrivilegeMode> = _privilegeMode.asStateFlow()
@@ -168,6 +203,78 @@ object TelemetryRepository {
 
     private val _statusBanner = MutableStateFlow("")
     val statusBanner: StateFlow<String> = _statusBanner.asStateFlow()
+
+    // v3.11: state cho 4 tính năng mới (cảnh báo pin, ETA/sức khỏe, Wizard 10s).
+    private val _alertConfig = MutableStateFlow(BatteryAlertConfig())
+    val alertConfig: StateFlow<BatteryAlertConfig> = _alertConfig.asStateFlow()
+
+    private val _activeAlertMessage = MutableStateFlow<String?>(null)
+    val activeAlertMessage: StateFlow<String?> = _activeAlertMessage.asStateFlow()
+
+    private val _etaAndHealth = MutableStateFlow(BatteryEtaAndHealth())
+    val etaAndHealth: StateFlow<BatteryEtaAndHealth> = _etaAndHealth.asStateFlow()
+
+    private val _wizardCompleted = MutableStateFlow(false)
+    val wizardCompleted: StateFlow<Boolean> = _wizardCompleted.asStateFlow()
+
+    private val _settingsLoaded = MutableStateFlow(false)
+    val settingsLoaded: StateFlow<Boolean> = _settingsLoaded.asStateFlow()
+
+    // v3.12 (PRO): Floating HUD state + full-session curve samples (tối đa 500 điểm cả phiên).
+    private val _hudRunning = MutableStateFlow(false)
+    val hudRunning: StateFlow<Boolean> = _hudRunning.asStateFlow()
+
+    private val _hudOpacity = MutableStateFlow(0.85f)
+    val hudOpacity: StateFlow<Float> = _hudOpacity.asStateFlow()
+
+    private val sessionCurveSamples = mutableListOf<LogSample>()
+    private var lastCurveLevelPct: Int = -1
+    private var lastCurveSampleMs: Long = 0L
+
+    fun setHudRunning(running: Boolean) {
+        _hudRunning.value = running
+    }
+
+    fun setHudOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.35f, 1.0f)
+        _hudOpacity.value = clamped
+        repoScope.launch {
+            if (::settingsStore.isInitialized) settingsStore.setHudOpacity(clamped)
+        }
+    }
+
+    fun startFloatingHud(context: Context) {
+        runCatching {
+            context.startService(Intent(context, FloatingHudService::class.java))
+        }
+    }
+
+    fun stopFloatingHud(context: Context) {
+        runCatching {
+            context.stopService(Intent(context, FloatingHudService::class.java))
+        }
+        _hudRunning.value = false
+    }
+
+    /**
+     * v3.12 (PRO): Tải đầy đủ chuỗi mẫu của 1 phiên đã lưu để vẽ Đồ thị đa trục
+     * hoặc So sánh A/B. Ưu tiên Room; nếu phiên cũ ít mẫu mà còn file CSV thì đọc CSV.
+     */
+    suspend fun loadSessionSamples(record: ChargingSessionRecord): List<LogSample> =
+        withContext(Dispatchers.IO) {
+            val roomSamples = if (::sessionRepository.isInitialized) {
+                runCatching { sessionRepository.getSamples(record.sessionId) }.getOrDefault(emptyList())
+            } else emptyList()
+            val csvFile = File(record.csvFilePath)
+            if (roomSamples.size >= 15 || !csvFile.exists()) {
+                return@withContext roomSamples
+            }
+            val baseMs = record.sessionId.removePrefix("SES_").toLongOrNull() ?: 0L
+            val parsedCsv = runCatching {
+                parseCsvToLogSamples(csvFile.readText(), baseEpochMs = baseMs, maxPoints = 500)
+            }.getOrDefault(emptyList())
+            if (parsedCsv.size > roomSamples.size) parsedCsv else roomSamples
+        }
 
     private var activeCsvFile: File? = null
     private var activeCsvWriter: BufferedWriter? = null
@@ -266,8 +373,97 @@ object TelemetryRepository {
         }
     }
 
-    fun updateTelemetrySnapshot(context: Context, newSnap: BatteryTelemetry) {
+    fun updateAlertConfig(config: BatteryAlertConfig) {
+        _alertConfig.value = config
+        repoScope.launch {
+            if (::settingsStore.isInitialized) {
+                settingsStore.setAlertSettings(
+                    config.alertsEnabled,
+                    config.targetChargePercent,
+                    config.overheatTempC,
+                    config.alertVoltageDrop5v,
+                )
+            }
+        }
+    }
+
+    fun dismissActiveAlert() {
+        _activeAlertMessage.value = null
+    }
+
+    fun applyQuickCalibration(scale: Float, sign: Float) {
+        calibrator.applyManualCalibration(scale, sign)
+        markWizardCompleted()
+    }
+
+    fun markWizardCompleted() {
+        _wizardCompleted.value = true
+        repoScope.launch {
+            if (::settingsStore.isInitialized) settingsStore.setWizardCompleted(true)
+        }
+    }
+
+    private fun refreshEtaAndHealth(snap: BatteryTelemetry, chargeCounterMicroAh: Int?) {
+        healthEstimator.recordSample(
+            isCharging = snap.isCharging,
+            levelPercent = snap.levelPercent,
+            currentMa = snap.batCurrentMa,
+            chargeCounterMicroAh = chargeCounterMicroAh,
+            nowMs = System.currentTimeMillis(),
+        )
+        val estFull = healthEstimator.estimatedFullMah
+        val design = deviceDesignCapacityMah
+        val effectiveCap = when {
+            estFull >= 1000f -> estFull
+            design >= 1000f -> design
+            else -> 4500f
+        }
+        val healthPct = if (estFull >= 1000f && design >= 1000f) {
+            ((estFull / design) * 100f).coerceIn(40f, 105f)
+        } else null
+
+        _etaAndHealth.value = BatteryEtaAndHealth(
+            etaTo80Minutes = estimateChargeEtaMinutes(
+                snap.levelPercent, snap.isCharging, snap.batCurrentMa, effectiveCap, 80
+            ),
+            etaTo100Minutes = estimateChargeEtaMinutes(
+                snap.levelPercent, snap.isCharging, snap.batCurrentMa, effectiveCap, 100
+            ),
+            estimatedFullMah = estFull,
+            designCapacityMah = design,
+            healthPercent = healthPct,
+            cyclesSampled = healthEstimator.cyclesSampled,
+        )
+    }
+
+    fun updateTelemetrySnapshot(
+        context: Context,
+        newSnap: BatteryTelemetry,
+        chargeCounterMicroAh: Int? = null,
+    ) {
         _telemetry.value = newSnap
+        refreshEtaAndHealth(newSnap, chargeCounterMicroAh)
+
+        // v3.11: đánh giá cảnh báo bảo vệ pin (80-85%, quá nhiệt >42°C, tụt về 5V).
+        val alerts = alertEvaluator.evaluate(
+            config = _alertConfig.value,
+            isCharging = newSnap.isCharging,
+            levelPercent = newSnap.levelPercent,
+            temperatureC = newSnap.temperatureC,
+            effectiveBatPowerW = newSnap.effectiveBatPowerW,
+            vbusVoltageV = newSnap.sysfsReport.vbusVoltageV,
+            negotiatedVbusV = newSnap.sysfsReport.negotiatedVbusV,
+        )
+        alerts.forEach { alertType ->
+            val msg = BatteryAlertNotifier.notify(
+                context = context,
+                type = alertType,
+                levelPercent = newSnap.levelPercent,
+                temperatureC = newSnap.temperatureC,
+                targetPercent = _alertConfig.value.targetChargePercent,
+            )
+            _activeAlertMessage.value = msg
+        }
 
         // v3.8: 2 series riêng — P_bat luôn có, P_vbus chỉ thêm điểm khi đo được.
         _batPowerHistory.value = (_batPowerHistory.value + newSnap.effectiveBatPowerW).takeLast(60)
@@ -321,6 +517,9 @@ object TelemetryRepository {
             powerSumW = 0.0
             lastSampleTimestampMs = System.currentTimeMillis()
             _recentSamples.value = emptyList()
+            sessionCurveSamples.clear()
+            lastCurveLevelPct = -1
+            lastCurveSampleMs = 0L
 
             activeSessionRecord = ChargingSessionRecord(
                 sessionId = "SES_${System.currentTimeMillis()}",
@@ -406,15 +605,32 @@ object TelemetryRepository {
                 protocolLabel = protocolLabel
             )
             _recentSamples.value = (_recentSamples.value + sampleObj).takeLast(MAX_UI_SAMPLES)
+            // v3.12: lưu điểm đường cong cả phiên mỗi khi đổi % pin hoặc mỗi 15 giây (trần 500 mẫu).
+            if (snap.levelPercent != lastCurveLevelPct || nowMs - lastCurveSampleMs >= 15_000L) {
+                lastCurveLevelPct = snap.levelPercent
+                lastCurveSampleMs = nowMs
+                if (sessionCurveSamples.size >= 500) {
+                    // Nén đều giữ 1/2 số mẫu để phủ trọn phiên dài nhiều giờ.
+                    val compacted = sessionCurveSamples.filterIndexed { i, _ -> i % 2 == 0 }
+                    sessionCurveSamples.clear()
+                    sessionCurveSamples.addAll(compacted)
+                }
+                sessionCurveSamples.add(sampleObj)
+            }
         }
     }
 
-    fun stopAndFinalizeSession(context: Context, finalLevel: Int) {
+    fun stopAndFinalizeSession(@Suppress("UNUSED_PARAMETER") context: Context, finalLevel: Int) {
         val rec: ChargingSessionRecord?
         val samplesSnapshot: List<LogSample>
         synchronized(sessionLock) {
             rec = activeSessionRecord
-            samplesSnapshot = _recentSamples.value
+            samplesSnapshot = if (sessionCurveSamples.size >= _recentSamples.value.size) {
+                sessionCurveSamples.toList()
+            } else {
+                _recentSamples.value
+            }
+            sessionCurveSamples.clear()
             _isRecording.value = false
             _isManualSession.value = false
             runCatching {

@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Đo Công Suất Sạc</string>
+    <string name="app_header_title">Battery Power &amp; Charger Analyzer</string>
+    <string name="app_header_subtitle">Đo công suất • Nhận diện củ sạc &amp; chuẩn PD/PPS/QC • Tự động lưu Log</string>
+
+    <!-- Status pill & Tabs -->
+    <string name="status_rec">REC (%1$d)</string>
+    <string name="status_standby">STANDBY</string>
+    <string name="tab_dashboard">⚡ Đo &amp; Chuẩn Sạc</string>
+    <string name="tab_chargers">🔌 Củ Sạc (9 Hãng)</string>
+    <string name="tab_history">📈 Nhật Ký (%1$d)</string>
+
+    <!-- Privilege Modes -->
+    <string name="section_privilege_mode">CHỌN CHẾ ĐỘ QUYỀN TRUY CẬP HỆ THỐNG (3 CHẾ ĐỘ)</string>
+    <string name="mode_normal_short">1. Phổ thông</string>
+    <string name="mode_normal_full">Chế độ 1: Người dùng phổ thông (Standard API)</string>
+    <string name="mode_normal_desc">Không truy cập Node trong Kernel (do SELinux chặn). Chỉ dùng Android BatteryManager API cơ bản: tính công suất ước tính phía cell pin (P_bat) và suy luận chuẩn sạc theo ngưỡng công suất.</string>
+    <string name="mode_shizuku_short">2. ADB (Shizuku)</string>
+    <string name="mode_shizuku_full">Chế độ 2: ADB qua Shizuku (Quyền Shell UID 2000)</string>
+    <string name="mode_shizuku_desc">Thông qua Shizuku API để chạy lệnh dumpsys battery và đọc các node sysfs cho phép quyền ADB Shell. Lấy được Max Charging Voltage/Current (VBUS/IBUS đàm phán), Charge Counter và trạng thái cổng USB-C.</string>
+    <string name="mode_root_short">3. Root (Full)</string>
+    <string name="mode_root_full">Chế độ 3: Root Toàn Quyền (Superuser UID 0)</string>
+    <string name="mode_root_desc">Thực thi qua su vượt hoàn toàn rào cản SELinux: Đọc trực tiếp mọi node /sys/class/power_supply/* (VBUS/IBUS thực, cờ pd_active, usb_type, real_type, charge_pump, cycle_count) để xác thực chuẩn sạc nhanh và công suất đầu vào thực tế.</string>
+    <string name="status_prefix">Trạng thái: %1$s</string>
+    <string name="checking_privilege">Đang kiểm tra quyền %1$s…</string>
+    <string name="checking_short">Đang kiểm tra…</string>
+    <string name="btn_open_shizuku">Mở Shizuku</string>
+    <string name="btn_grant_shizuku">Cấp quyền Shizuku</string>
+    <string name="btn_download_shizuku">Tải Shizuku ↗</string>
+
+    <!-- Power Card -->
+    <string name="state_charging">⚡ ĐANG SẠC (%1$s)</string>
+    <string name="state_discharging">🔋 ĐANG XẢ PIN</string>
+    <string name="plug_ac">Bộ sạc AC</string>
+    <string name="plug_usb">Cổng USB</string>
+    <string name="plug_wireless">Sạc không dây</string>
+    <string name="plug_dock">Đế sạc (Dock)</string>
+    <string name="plug_unplugged">Đang xả pin</string>
+    <string name="health_good">Tốt</string>
+    <string name="health_overheat">Quá nhiệt</string>
+    <string name="health_dead">Hỏng</string>
+    <string name="health_over_voltage">Quá áp</string>
+    <string name="health_normal">Bình thường</string>
+
+    <string name="badge_pbat_formula">CÔNG SUẤT ƯỚC TÍNH TỪ PHÍA CELL PIN (P_bat = V_bat × I_bat%1$s)</string>
+    <string name="badge_pbat_comp_suffix"> ×2 bù áp</string>
+    <string name="vbus_power_summary">✓ Công suất cổng sạc VBUS (%1$s): %2$s (%3$s × %4$s)%5$s</string>
+    <string name="vbus_negotiated_cap_suffix"> (giới hạn đàm phán)</string>
+    <string name="vbus_reason_normal">ℹ️ Bạn đang ở Chế độ 1 (Phổ thông): Ứng dụng chỉ tính công suất từ phía cell pin (luôn thấp hơn công suất đầu ra củ sạc khoảng 10–20% do hao phí mạch sạc). Hãy chọn Chế độ 2 (Shizuku) hoặc Chế độ 3 (Root) để đọc VBUS.</string>
+    <string name="vbus_reason_shizuku">ℹ️ Chế độ 2 (ADB Shizuku): Chưa lấy được VBUS/IBUS (Hãy bật Shizuku hoặc cắm sạc để đọc Max Charging Voltage/Current từ dumpsys). Mẹo: trong app Shizuku, tắt Auto-disable USB debugging.</string>
+    <string name="vbus_reason_root">ℹ️ Chế độ 3 (Root): Thiết bị chưa cấp quyền su.</string>
+    <string name="vbus_reason_root_unplugged">✓ Đã có Root (UID 0) — cắm sạc để đo công suất cổng VBUS.</string>
+    <string name="vbus_reason_root_no_ibus">✓ Đã có Root (UID 0) — mạch PMIC không xuất đủ thông số VBUS/IBUS trên máy này.</string>
+
+    <!-- Cell Series & Compensation -->
+    <string name="label_cell_series">Cấu trúc cell pin của máy:</string>
+    <string name="btn_cell_1s">1S (Pin đơn ~4.4V)</string>
+    <string name="btn_cell_2s">2S (Pin kép ×2)</string>
+    <string name="hint_cell_autodetect">Tự nhận diện theo V_bat (1 cell: 3,0–4,4V; pin 2S: ~7,4–8,8V) — chạm nút trên để chọn tay.</string>
+    <string name="label_comp_2s">Máy 2S báo áp 1 cell (~4V)?</string>
+    <string name="btn_comp_on">Bù áp ×2: BẬT</string>
+    <string name="btn_comp_off">Bù áp ×2: TẮT</string>
+    <string name="hint_comp_2s">Chỉ bật khi máy pin 2S nhưng V_bat chỉ ~4V (báo áp 1 cell) — app sẽ nhân đôi áp để tính đúng P_bat.</string>
+
+    <!-- Protocol Diagnosis & Metrics -->
+    <string name="section_protocol_diagnosis">CHẨN ĐOÁN CƠ CHẾ SẠC</string>
+    <string name="metric_ibat_title">Dòng nạp tại Pin (I_bat)</string>
+    <string name="metric_ibat_sub">%1$s mA (Sau mạch sạc)</string>
+    <string name="metric_vbat_title">Điện áp Cell Pin (V_bat)</string>
+    <string name="metric_vbat_sub">1 Cell: %1$s mV (%2$dS)</string>
+    <string name="section_sysfs_probe">THÔNG SỐ TRUY XUẤT THEO CHẾ ĐỘ: %1$s</string>
+    <string name="label_vbus_voltage">Điện áp cổng VBUS:</string>
+    <string name="label_ibus_current">Dòng đầu vào IBUS:</string>
+    <string name="label_protocol_flags">Cờ giao thức PD/QC:</string>
+    <string name="value_unavailable_restricted">Không có (Hạn chế quyền)</string>
+
+    <!-- Reference Charger Card -->
+    <string name="section_ref_charger">CỦ SẠC ĐỐI CHIẾU THAM KHẢO (CHỌN TAY)</string>
+    <string name="btn_change_charger">Đổi mẫu ➔</string>
+    <string name="ref_charger_model_power">Model: %1$s • Công bố: %2$dW Max</string>
+    <string name="ref_charger_pdo">PDO/PPS của củ: %1$s</string>
+
+    <!-- Small Metrics & Chart -->
+    <string name="label_battery_level">Mức Pin</string>
+    <string name="label_battery_temp">Nhiệt độ Pin</string>
+    <string name="label_battery_health">Trạng thái Pin</string>
+    <string name="chart_title">Đồ thị biến thiên Công suất (60 mẫu gần nhất)</string>
+    <string name="chart_interval">Chu kỳ: %1$dms</string>
+    <string name="chart_legend_pbat">P_bat (từ pin)</string>
+    <string name="chart_legend_pvbus">P_vbus (từ cổng sạc)</string>
+    <string name="chart_x_axis">60 mẫu gần nhất</string>
+    <string name="label_sampling_interval">Chu kỳ lấy mẫu:</string>
+
+    <!-- Tab 2: Charger Database -->
+    <string name="brand_all">Tất cả</string>
+    <string name="catalog_note_title">ℹ️ Lưu ý kỹ thuật về Thư viện Củ sạc &amp; Mã IC</string>
+    <string name="catalog_note_body">Giao thức USB-C PD không truyền tên thương mại hay mã IC bên trong củ sạc sang điện thoại. Danh mục dưới đây là thư viện tra cứu kỹ thuật từ tài liệu hãng &amp; báo cáo mổ xẻ (Teardown) của ChargerLAB để bạn chọn thủ công mẫu củ sạc đang test và đối chiếu thông số PDO/PPS.</string>
+    <string name="badge_comparing">✓ ĐANG ĐỐI CHIẾU</string>
+    <string name="label_model_code">Mã Model: %1$s</string>
+    <string name="label_verification">Kiểm chứng: %1$s</string>
+    <string name="spec_ports_size">Cấu hình cổng &amp; Kích thước:</string>
+    <string name="spec_primary_ic">IC Nguồn chính (PWM/PFC):</string>
+    <string name="spec_protocol_ic">IC Giao thức (Protocol IC):</string>
+    <string name="spec_power_fet">Bán dẫn công suất (GaN/MOS):</string>
+    <string name="spec_pdo">Các mức PDO công bố:</string>
+    <string name="spec_pps_avs">Dải PPS / AVS:</string>
+    <string name="label_source">🔗 Nguồn: %1$s</string>
+    <string name="btn_open_source">Mở nguồn ↗</string>
+
+    <!-- Tab 3: History & CSV -->
+    <string name="history_streaming_title">Ghi Streaming trực tiếp ra đĩa (Foreground Service)</string>
+    <string name="history_streaming_desc">Mỗi mẫu đo (kèm Chế độ Phổ thông / Shizuku / Root) được ghi nối tiếp ngay vào file .csv trên bộ nhớ.</string>
+    <string name="history_status_recording">Trạng thái: Đang ghi trực tiếp vào CSV…</string>
+    <string name="history_status_waiting">Trạng thái: Đang chờ cắm sạc</string>
+    <string name="btn_stop_save_session">Đóng &amp; Lưu phiên ngay</string>
+    <string name="btn_start_manual_session">Bắt đầu ghi thủ công</string>
+    <string name="history_live_stream_title">Dòng dữ liệu trực tiếp (%1$d/120 mẫu hiển thị — Toàn bộ mẫu đã nằm trong CSV)</string>
+    <string name="col_time">Giờ</string>
+    <string name="col_temp_lvl">Nhiệt/Pin</string>
+    <string name="history_empty_samples">Cắm sạc hoặc bấm "Bắt đầu ghi thủ công" để ghi mẫu…</string>
+    <string name="history_saved_sessions">Các phiên sạc đã lưu (%1$d)</string>
+    <string name="btn_clear_all_history">🗑️ Xóa sạch lịch sử &amp; File CSV</string>
+    <string name="history_empty_sessions">Chưa có phiên sạc nào được lưu.</string>
+    <string name="session_level_range">Pin: %1$d%% ➔ %2$d%%</string>
+    <string name="session_stats_line">P_bat đỉnh: %1$s • P_bat TB: %2$s • Nhiệt max: %3$s • %4$d mẫu</string>
+    <string name="session_file_label">File: %1$s</string>
+    <string name="btn_share_csv">📤 Chia sẻ / Mở CSV</string>
+
+    <!-- Delete Confirmation Dialog -->
+    <string name="dialog_delete_title">Xóa sạch lịch sử?</string>
+    <string name="dialog_delete_body">Toàn bộ phiên sạc đã lưu và file CSV sẽ bị xóa khỏi máy và không khôi phục được.</string>
+    <string name="dialog_delete_confirm">Xóa</string>
+    <string name="dialog_cancel">Hủy</string>
+
+    <!-- Share CSV & Service Notification -->
+    <string name="share_csv_subject">Nhật ký phiên sạc %1$s</string>
+    <string name="share_csv_chooser">Chia sẻ hoặc mở file CSV</string>
+    <string name="notif_channel_name">Giám sát &amp; Ghi nhật ký công suất sạc</string>
+    <string name="notif_channel_desc">Giữ tiến trình đo và ghi CSV hoạt động khi tắt màn hình</string>
+    <string name="notif_initializing">Đang khởi tạo bộ đo công suất…</string>
+    <string name="notif_stop_action">Dừng chạy nền</string>
+    <string name="notif_prefix_charging">⚡ Sạc</string>
+    <string name="notif_prefix_discharging">🔋 Xả</string>
+
+    <!-- v3.11: Cảnh báo bảo vệ pin -->
+    <string name="alert_channel_name">Cảnh báo bảo vệ pin</string>
+    <string name="alert_channel_desc">Báo chuông &amp; thông báo khi pin đạt 80–85%, quá nhiệt (&gt;42°C) hoặc tụt sạc về 5V</string>
+    <string name="alert_charge_limit_title">Pin đã đạt %1$d%%</string>
+    <string name="alert_charge_limit_body">Đã chạm ngưỡng bảo vệ (%1$d%%) — nên rút sạc để giữ tuổi thọ pin.</string>
+    <string name="alert_overheat_title">Cảnh báo quá nhiệt: %1$s</string>
+    <string name="alert_overheat_body">Nhiệt độ pin vượt quá 42°C — hãy giảm tải hoặc tạm rút sạc để hạ nhiệt.</string>
+    <string name="alert_drop_5v_title">Củ sạc bị tụt về 5V</string>
+    <string name="alert_drop_5v_body">Sạc nhanh vừa giảm về mức 5V chậm — kiểm tra lại cáp, cổng sạc hoặc nhiệt độ củ sạc.</string>
+    <string name="alert_btn_dismiss">Đã hiểu</string>
+    <string name="section_battery_protection">CẢNH BÁO BẢO VỆ PIN</string>
+    <string name="protection_subtitle">Chuông &amp; thông báo khi đạt 80–85%, quá nhiệt &gt;42°C hoặc tụt 5V</string>
+    <string name="protection_target_label">Ngưỡng báo rút sạc:</string>
+    <string name="protection_rules_summary">Quá nhiệt &gt;%1$d°C • Cảnh báo tụt 5V</string>
+    <string name="protection_5v_on">Báo tụt 5V: BẬT</string>
+    <string name="protection_5v_off">Báo tụt 5V: TẮT</string>
+
+    <!-- v3.11: Ước tính ETA & Độ chai pin không cần Root -->
+    <string name="section_eta_health">ƯỚC TÍNH ETA &amp; ĐỘ CHAI PIN</string>
+    <string name="eta_to_80_label">Thời gian tới 80%</string>
+    <string name="eta_to_100_label">Thời gian đầy 100%</string>
+    <string name="eta_reached">Đã đạt ✓</string>
+    <string name="eta_not_charging">Cắm sạc để tính</string>
+    <string name="eta_calculating">Đang tính…</string>
+    <string name="eta_hours_mins">~%1$dg %2$dp</string>
+    <string name="eta_mins_only">~%1$d phút</string>
+    <string name="health_est_with_pct">Dung lượng ước tính (không cần Root): %1$s / %2$s mAh (~%3$s • %4$d chu kỳ)</string>
+    <string name="health_est_mah_only">Dung lượng ước tính (không cần Root): ~%1$s mAh (%2$d chu kỳ)</string>
+    <string name="health_est_collecting">Độ chai pin (không cần Root): Đang thu thập dữ liệu sạc (sạc tăng ≥10% để cập nhật)…</string>
+
+    <!-- v3.11: Wizard hiệu chuẩn 10 giây -->
+    <string name="wizard_title">Hiệu chuẩn cảm biến pin (10 giây)</string>
+    <string name="wizard_desc">Tự động xác định máy Android của bạn báo dòng theo µA hay mA và có bị đảo dấu (+/-) hay không.</string>
+    <string name="wizard_progress">Đang đo mẫu: %1$d / %2$d giây…</string>
+    <string name="wizard_live_sample">Dòng thô CURRENT_NOW = %1$d (%2$s)</string>
+    <string name="wizard_state_charging">Đang sạc</string>
+    <string name="wizard_state_discharging">Đang xả</string>
+    <string name="wizard_sign_normal">Chuẩn (+ khi sạc)</string>
+    <string name="wizard_sign_inverted">Đảo dấu (đã tự sửa)</string>
+    <string name="wizard_result_ok">✓ Hiệu chuẩn xong!\n• Đơn vị: %1$s\n• Quy ước dấu: %2$s\n• Giá trị trung vị: %3$d</string>
+    <string name="wizard_result_fail">Cảm biến trả về 0 trong 10 giây qua. Bạn có thể dùng mặc định hoặc thử lại lúc đang sạc.</string>
+    <string name="wizard_btn_apply">Lưu &amp; Áp dụng</string>
+    <string name="wizard_btn_skip">Bỏ qua</string>
+    <string name="wizard_recalibrate_hint">Số Watt lệch hoặc ngược dấu dòng?</string>
+    <string name="wizard_btn_open">Hiệu chuẩn (10s)</string>
+
+    <!-- v3.11: Chế độ Phổ thông thân thiện & Chế độ Chuyên sâu -->
+    <string name="friendly_power_subtitle">Công suất thực tế tại pin • Trợ lý bảo vệ pin đang hoạt động</string>
+    <string name="section_advanced_mode">CHẾ ĐỘ CHUYÊN SÂU (SHIZUKU / ROOT)</string>
+    <string name="advanced_mode_current">Đang dùng: %1$s • Chạm để đổi chế độ &amp; xem hướng dẫn</string>
+    <string name="guide_toggle_show">📖 Xem hướng dẫn từng bước bật Shizuku / Root ▼</string>
+    <string name="guide_toggle_hide">📖 Ẩn hướng dẫn thiết lập ▲</string>
+    <string name="guide_shizuku_title">Hướng dẫn từng bước: Chế độ 2 — ADB (Shizuku)</string>
+    <string name="guide_shizuku_steps">1. Cài app Shizuku và bật Gỡ lỗi không dây trong Tùy chọn nhà phát triển.\n2. Ghép nối và khởi chạy dịch vụ Shizuku.\n3. Chọn Chế độ 2 ở trên rồi bấm Cấp quyền Shizuku.</string>
+    <string name="guide_root_title">Hướng dẫn từng bước: Chế độ 3 — Root (SukiSU / KernelSU / Magisk / APatch)</string>
+    <string name="guide_root_steps">1. Mở trình quản lý Root (SukiSU / KernelSU / Magisk / APatch) → Superuser.\n2. Bật quyền Root cho Đo Công Suất Sạc (nếu vừa cài mới hãy tắt→bật lại).\n3. Buộc dừng rồi mở lại app và chọn Chế độ 3.</string>
+
+    <!-- v3.12 (PRO): 1. So sánh A/B & 2. Đồ thị đa trục tương tác -->
+    <string name="pro_btn_close">Đóng</string>
+    <string name="pro_btn_open_live_chart">📊 Mở Đồ thị đa trục tương tác (PRO)</string>
+    <string name="pro_btn_session_chart">📊 Đồ thị</string>
+    <string name="pro_btn_compare_ab">⚖️ So sánh A/B 2 củ sạc &amp; cáp (PRO)</string>
+    <string name="pro_chart_dialog_title">PRO • ĐỒ THỊ ĐA TRỤC TƯƠNG TÁC</string>
+    <string name="pro_chart_live_subtitle">Phiên đang ghi trực tiếp</string>
+    <string name="pro_chart_need_more_samples">Cần tối thiểu 2 mẫu đo để vẽ đồ thị tương tác.</string>
+    <string name="pro_chart_point_header">Pin %1$d%% • %2$s</string>
+    <string name="pro_chart_gesture_hint">Dùng 2 ngón phóng to (tới 6x), kéo ngang để trượt, hoặc chạm vào bất kỳ điểm nào để đọc W / V / A / °C.</string>
+
+    <string name="pro_ab_title">PRO • SO SÁNH A/B CỦ SẠC &amp; CÁP</string>
+    <string name="pro_ab_subtitle">Chồng 2 đường cong sạc &amp; chấm điểm Charging Score</string>
+    <string name="pro_ab_range_20_80">Đoạn chuẩn 20%% ➔ 80%%</string>
+    <string name="pro_ab_range_full">Toàn bộ phiên</string>
+    <string name="pro_ab_tap_switch">Đổi phiên ↻</string>
+    <string name="pro_ab_winner_a">Phiên A thắng — Charging Score %1$d so với %2$d</string>
+    <string name="pro_ab_winner_b">Phiên B thắng — Charging Score %1$d so với %2$d</string>
+    <string name="pro_ab_winner_tie">Hòa điểm — Cả hai đạt %1$d/100</string>
+    <string name="pro_ab_row_score">Điểm Charging Score</string>
+    <string name="pro_ab_row_avg_power">Công suất TB</string>
+    <string name="pro_ab_row_peak_power">Công suất đỉnh</string>
+    <string name="pro_ab_row_max_temp">Nhiệt độ đỉnh</string>
+    <string name="pro_ab_row_duration">Thời lượng</string>
+
+    <!-- v3.12 (PRO): 3. Floating Overlay HUD -->
+    <string name="pro_hud_section_title">PRO • CỬA SỔ NỔI FLOATING HUD</string>
+    <string name="pro_hud_subtitle">Hiển thị công suất nổi trên game &amp; ứng dụng khác (kéo để di chuyển, chạm để thu gọn)</string>
+    <string name="pro_hud_opacity_label">Độ trong suốt HUD:</string>
+    <string name="hud_tap_hint">Chạm thu gọn • Kéo để di chuyển</string>
+
+    <!-- v3.12 (PRO): 4. Đánh giá chất lượng cáp USB-C -->
+    <string name="pro_cable_section_title">PRO • ĐÁNH GIÁ CHẤT LƯỢNG CÁP USB-C</string>
+    <string name="pro_cable_grade_badge">Hạng %1$s</string>
+    <string name="pro_cable_idle_title">Đang chờ cắm sạc</string>
+    <string name="pro_cable_idle_desc">Cắm sạc USB-C để kiểm tra chip E-Marker (3A hay 5A) và độ sụt áp trên dây cáp.</string>
+    <string name="pro_cable_5a_title">✓ Cáp có chip E-Marker 5A đạt chuẩn</string>
+    <string name="pro_cable_5a_desc">Đã kích hoạt dòng cao (&gt;3A) với điện áp ổn định, truyền tải tối đa công suất củ sạc.</string>
+    <string name="pro_cable_3a_cap_title">⚠️ Cáp thiếu E-Marker (Bị kẹt trần 3A)</string>
+    <string name="pro_cable_3a_cap_desc">Củ sạc tham chiếu %1$dW hỗ trợ &gt;60W nhưng dây cáp này đang giới hạn dòng đàm phán ở ~3A (tối đa 60W).</string>
+    <string name="pro_cable_drop_bad_title">❌ Cáp sụt áp bất thường (Nội trở cao)</string>
+    <string name="pro_cable_drop_bad_desc">Điện áp VBUS bị sụt mạnh khi mang tải — dây cáp mảnh/dài, đầu cắm bẩn hoặc đã xuống cấp.</string>
+    <string name="pro_cable_drop_mild_title">ℹ️ Sụt áp nhẹ khi mang tải cao</string>
+    <string name="pro_cable_drop_mild_desc">Có độ sụt áp VBUS vừa phải — vẫn dùng được nhưng cáp ngắn/lõi dày hơn sẽ mát và nhanh hơn.</string>
+    <string name="pro_cable_good_std_title">✓ Cáp USB-C chuẩn 3A ổn định</string>
+    <string name="pro_cable_good_std_desc">Điện áp VBUS ổn định, suy hao thấp trong dải dòng tiêu chuẩn 3A.</string>
+    <string name="pro_cable_est_pbat_title">✓ Truyền tải ổn định (Chế độ Phổ thông)</string>
+    <string name="pro_cable_est_pbat_desc">Ước tính từ công suất nạp pin. Bật Shizuku/Root ở mục Chế độ Chuyên sâu để đo chính xác độ sụt áp VBUS &amp; trần 3A/5A.</string>
+    <string name="pro_cable_metric_cap">Trần dòng: %1$s</string>
+    <string name="pro_cable_metric_vdrop">Sụt áp: -%1$s</string>
+    <string name="pro_cable_metric_res">~%1$d mΩ</string>
+</resources>
+

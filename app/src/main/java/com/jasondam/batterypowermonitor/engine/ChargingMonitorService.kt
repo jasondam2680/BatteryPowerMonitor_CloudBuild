@@ -22,6 +22,7 @@ import kotlinx.coroutines.*
 import rikka.shizuku.Shizuku
 import com.jasondam.batterypowermonitor.BuildConfig
 import com.jasondam.batterypowermonitor.MainActivity
+import com.jasondam.batterypowermonitor.R
 import com.jasondam.batterypowermonitor.domain.*
 
 // ============================================================================
@@ -64,20 +65,20 @@ class ChargingMonitorService : Service() {
 
             val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
             latestPlugType = when (plugged) {
-                BatteryManager.BATTERY_PLUGGED_AC -> "Bộ sạc AC"
-                BatteryManager.BATTERY_PLUGGED_USB -> "Cổng USB"
-                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Sạc không dây"
-                BatteryManager.BATTERY_PLUGGED_DOCK -> "Đế sạc (Dock)"
-                else -> "Đang xả pin"
+                BatteryManager.BATTERY_PLUGGED_AC -> getString(R.string.plug_ac)
+                BatteryManager.BATTERY_PLUGGED_USB -> getString(R.string.plug_usb)
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> getString(R.string.plug_wireless)
+                BatteryManager.BATTERY_PLUGGED_DOCK -> getString(R.string.plug_dock)
+                else -> getString(R.string.plug_unplugged)
             }
 
             val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
             latestHealth = when (health) {
-                BatteryManager.BATTERY_HEALTH_GOOD -> "Tốt"
-                BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Quá nhiệt"
-                BatteryManager.BATTERY_HEALTH_DEAD -> "Hỏng"
-                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Quá áp"
-                else -> "Bình thường"
+                BatteryManager.BATTERY_HEALTH_GOOD -> getString(R.string.health_good)
+                BatteryManager.BATTERY_HEALTH_OVERHEAT -> getString(R.string.health_overheat)
+                BatteryManager.BATTERY_HEALTH_DEAD -> getString(R.string.health_dead)
+                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> getString(R.string.health_over_voltage)
+                else -> getString(R.string.health_normal)
             }
         }
     }
@@ -89,7 +90,7 @@ class ChargingMonitorService : Service() {
         TelemetryRepository.init(applicationContext)
         TelemetryRepository.setServiceRunning(true)
         createNotificationChannel()
-        val initialNotification = buildNotification("Đang khởi tạo bộ đo công suất...")
+        val initialNotification = buildNotification(getString(R.string.notif_initializing))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
@@ -182,7 +183,11 @@ class ChargingMonitorService : Service() {
                     healthStatus = latestHealth
                 )
 
-                TelemetryRepository.updateTelemetrySnapshot(applicationContext, snapshot)
+                TelemetryRepository.updateTelemetrySnapshot(
+                    applicationContext,
+                    snapshot,
+                    chargeCounterMicroAh
+                )
 
                 // v3.8: FGS chỉ chạy khi sạc/ghi — rút sạc + không ghi thì tự dừng
                 // (chờ 3 tick để khỏi giết nhầm lúc service vừa khởi động cho phiên ghi tay).
@@ -198,7 +203,9 @@ class ChargingMonitorService : Service() {
 
                 tickCount++
                 if (tickCount % 2 == 0) {
-                    val statusPrefix = if (latestIsCharging) "⚡ Sạc" else "🔋 Xả"
+                    val statusPrefix = getString(
+                        if (latestIsCharging) R.string.notif_prefix_charging else R.string.notif_prefix_discharging
+                    )
                     val powerLabel = if (vbusPowerW != null) {
                         "[${currentMode.shortTitle}] VBUS: ${String.format("%.1fW", vbusPowerW)} | Pin: ${String.format("%.1fW", batPowerW)}"
                     } else {
@@ -219,10 +226,10 @@ class ChargingMonitorService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Giám sát & Ghi nhật ký công suất sạc",
+                getString(R.string.notif_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Giữ tiến trình đo và ghi CSV hoạt động khi tắt màn hình"
+                description = getString(R.string.notif_channel_desc)
             }
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(channel)
@@ -251,7 +258,7 @@ class ChargingMonitorService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingOpen)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Dừng chạy nền", pendingStop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.notif_stop_action), pendingStop)
             .build()
     }
 

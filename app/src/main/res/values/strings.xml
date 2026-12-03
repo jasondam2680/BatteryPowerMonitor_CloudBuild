@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Battery Power Monitor</string>
+    <string name="app_header_title">Battery Power &amp; Charger Analyzer</string>
+    <string name="app_header_subtitle">Power meter • PD/PPS/QC detection • Auto CSV log</string>
+
+    <!-- Status pill & Tabs -->
+    <string name="status_rec">REC (%1$d)</string>
+    <string name="status_standby">STANDBY</string>
+    <string name="tab_dashboard">⚡ Meter &amp; Protocol</string>
+    <string name="tab_chargers">🔌 Chargers (9 Brands)</string>
+    <string name="tab_history">📈 Log (%1$d)</string>
+
+    <!-- Privilege Modes -->
+    <string name="section_privilege_mode">SYSTEM ACCESS MODE (3 MODES)</string>
+    <string name="mode_normal_short">1. Standard</string>
+    <string name="mode_normal_full">Mode 1: Standard User (BatteryManager API)</string>
+    <string name="mode_normal_desc">No kernel sysfs access (blocked by SELinux). Uses standard Android BatteryManager API to estimate battery-side power (P_bat) and infer charging protocol by power range.</string>
+    <string name="mode_shizuku_short">2. ADB (Shizuku)</string>
+    <string name="mode_shizuku_full">Mode 2: ADB via Shizuku (Shell UID 2000)</string>
+    <string name="mode_shizuku_desc">Uses Shizuku API to run dumpsys battery and read ADB-accessible sysfs nodes for negotiated VBUS/IBUS limits, charge counter, and USB-C status.</string>
+    <string name="mode_root_short">3. Root (Full)</string>
+    <string name="mode_root_full">Mode 3: Full Root (Superuser UID 0)</string>
+    <string name="mode_root_desc">Executes via su to bypass SELinux restrictions and directly read /sys/class/power_supply/* (real VBUS/IBUS, pd_active, usb_type, real_type, charge_pump, cycle_count).</string>
+    <string name="status_prefix">Status: %1$s</string>
+    <string name="checking_privilege">Checking %1$s permission…</string>
+    <string name="checking_short">Checking…</string>
+    <string name="btn_open_shizuku">Open Shizuku</string>
+    <string name="btn_grant_shizuku">Grant Shizuku</string>
+    <string name="btn_download_shizuku">Get Shizuku ↗</string>
+
+    <!-- Power Card -->
+    <string name="state_charging">⚡ CHARGING (%1$s)</string>
+    <string name="state_discharging">🔋 DISCHARGING</string>
+    <string name="plug_ac">AC Adapter</string>
+    <string name="plug_usb">USB Port</string>
+    <string name="plug_wireless">Wireless</string>
+    <string name="plug_dock">Dock</string>
+    <string name="plug_unplugged">Discharging</string>
+    <string name="health_good">Good</string>
+    <string name="health_overheat">Overheat</string>
+    <string name="health_dead">Dead</string>
+    <string name="health_over_voltage">Over Voltage</string>
+    <string name="health_normal">Normal</string>
+
+    <string name="badge_pbat_formula">ESTIMATED BATTERY-SIDE POWER (P_bat = V_bat × I_bat%1$s)</string>
+    <string name="badge_pbat_comp_suffix"> ×2 comp</string>
+    <string name="vbus_power_summary">✓ VBUS Port Power (%1$s): %2$s (%3$s × %4$s)%5$s</string>
+    <string name="vbus_negotiated_cap_suffix"> (negotiated cap)</string>
+    <string name="vbus_reason_normal">ℹ️ Standard Mode: Power is measured at the battery cell (typically 10–20% lower than charger output due to conversion loss). Switch to Mode 2 (Shizuku) or Mode 3 (Root) to read VBUS.</string>
+    <string name="vbus_reason_shizuku">ℹ️ ADB Shizuku Mode: VBUS/IBUS unavailable (start Shizuku or plug in charger to read Max Charging Voltage/Current from dumpsys). Tip: disable Auto-disable USB debugging in Shizuku.</string>
+    <string name="vbus_reason_root">ℹ️ Root Mode: Superuser (su) permission not granted yet.</string>
+    <string name="vbus_reason_root_unplugged">✓ Root active (UID 0) — plug in a charger to measure VBUS port power.</string>
+    <string name="vbus_reason_root_no_ibus">✓ Root active (UID 0) — PMIC does not expose both VBUS and IBUS nodes on this device.</string>
+
+    <!-- Cell Series & Compensation -->
+    <string name="label_cell_series">Battery cell topology:</string>
+    <string name="btn_cell_1s">1S (~4.4V)</string>
+    <string name="btn_cell_2s">2S (Dual ×2)</string>
+    <string name="hint_cell_autodetect">Auto-detected from V_bat (1S: 3.0–4.4V; 2S: ~7.4–8.8V) — tap above to override.</string>
+    <string name="label_comp_2s">2S device reporting 1-cell voltage (~4V)?</string>
+    <string name="btn_comp_on">×2 Comp: ON</string>
+    <string name="btn_comp_off">×2 Comp: OFF</string>
+    <string name="hint_comp_2s">Enable only if your 2S phone reports ~4V (single-cell voltage) so P_bat is calculated accurately.</string>
+
+    <!-- Protocol Diagnosis & Metrics -->
+    <string name="section_protocol_diagnosis">CHARGING PROTOCOL DIAGNOSIS</string>
+    <string name="metric_ibat_title">Battery Current (I_bat)</string>
+    <string name="metric_ibat_sub">%1$s mA (Post-PMIC)</string>
+    <string name="metric_vbat_title">Battery Voltage (V_bat)</string>
+    <string name="metric_vbat_sub">Per Cell: %1$s mV (%2$dS)</string>
+    <string name="section_sysfs_probe">KERNEL NODE TELEMETRY: %1$s</string>
+    <string name="label_vbus_voltage">VBUS Voltage:</string>
+    <string name="label_ibus_current">IBUS Input Current:</string>
+    <string name="label_protocol_flags">PD/QC Protocol Flags:</string>
+    <string name="value_unavailable_restricted">Unavailable (Restricted)</string>
+
+    <!-- Reference Charger Card -->
+    <string name="section_ref_charger">REFERENCE CHARGER (MANUAL)</string>
+    <string name="btn_change_charger">Change ➔</string>
+    <string name="ref_charger_model_power">Model: %1$s • Rated: %2$dW Max</string>
+    <string name="ref_charger_pdo">PDO/PPS: %1$s</string>
+
+    <!-- Small Metrics & Chart -->
+    <string name="label_battery_level">Level</string>
+    <string name="label_battery_temp">Temp</string>
+    <string name="label_battery_health">Health</string>
+    <string name="chart_title">Real-Time Power Curve (Last 60 samples)</string>
+    <string name="chart_interval">Interval: %1$dms</string>
+    <string name="chart_legend_pbat">P_bat (battery)</string>
+    <string name="chart_legend_pvbus">P_vbus (port)</string>
+    <string name="chart_x_axis">Last 60 samples</string>
+    <string name="label_sampling_interval">Sampling rate:</string>
+
+    <!-- Tab 2: Charger Database -->
+    <string name="brand_all">All</string>
+    <string name="catalog_note_title">ℹ️ Technical Note on Charger Catalog &amp; IC Codes</string>
+    <string name="catalog_note_body">USB-C PD does not transmit commercial charger names or internal IC codes to phones. This catalog compiles verified OEM specs and ChargerLAB teardown reports so you can manually pick your test charger and compare PDO/PPS profiles.</string>
+    <string name="badge_comparing">✓ ACTIVE</string>
+    <string name="label_model_code">Model: %1$s</string>
+    <string name="label_verification">Verified: %1$s</string>
+    <string name="spec_ports_size">Ports &amp; Size:</string>
+    <string name="spec_primary_ic">Primary IC (PWM/PFC):</string>
+    <string name="spec_protocol_ic">Protocol IC:</string>
+    <string name="spec_power_fet">Power FET (GaN/MOS):</string>
+    <string name="spec_pdo">Published PDOs:</string>
+    <string name="spec_pps_avs">PPS / AVS Range:</string>
+    <string name="label_source">🔗 Source: %1$s</string>
+    <string name="btn_open_source">Open ↗</string>
+
+    <!-- Tab 3: History & CSV -->
+    <string name="history_streaming_title">Direct Disk CSV Streaming (Foreground Service)</string>
+    <string name="history_streaming_desc">Each sample (including Standard / Shizuku / Root mode) is appended directly to a .csv file in storage.</string>
+    <string name="history_status_recording">Status: Streaming directly to CSV…</string>
+    <string name="history_status_waiting">Status: Waiting for charger</string>
+    <string name="btn_stop_save_session">Stop &amp; Save Now</string>
+    <string name="btn_start_manual_session">Start Manual Log</string>
+    <string name="history_live_stream_title">Live Sample Stream (%1$d/120 shown — All samples saved in CSV)</string>
+    <string name="col_time">Time</string>
+    <string name="col_temp_lvl">Temp/Lvl</string>
+    <string name="history_empty_samples">Plug in a charger or tap "Start Manual Log" to record samples…</string>
+    <string name="history_saved_sessions">Saved Charging Sessions (%1$d)</string>
+    <string name="btn_clear_all_history">🗑️ Clear All History &amp; CSV</string>
+    <string name="history_empty_sessions">No charging sessions saved yet.</string>
+    <string name="session_level_range">Bat: %1$d%% ➔ %2$d%%</string>
+    <string name="session_stats_line">Peak P_bat: %1$s • Avg P_bat: %2$s • Max Temp: %3$s • %4$d samples</string>
+    <string name="session_file_label">File: %1$s</string>
+    <string name="btn_share_csv">📤 Share / Open CSV</string>
+
+    <!-- Delete Confirmation Dialog -->
+    <string name="dialog_delete_title">Clear all history?</string>
+    <string name="dialog_delete_body">All saved charging sessions and CSV files will be permanently deleted from this device.</string>
+    <string name="dialog_delete_confirm">Delete</string>
+    <string name="dialog_cancel">Cancel</string>
+
+    <!-- Share CSV & Service Notification -->
+    <string name="share_csv_subject">Charging session log %1$s</string>
+    <string name="share_csv_chooser">Share or open CSV file</string>
+    <string name="notif_channel_name">Charging Power Monitor &amp; CSV Logger</string>
+    <string name="notif_channel_desc">Keeps power telemetry and CSV logging active while screen is off</string>
+    <string name="notif_initializing">Initializing power monitor…</string>
+    <string name="notif_stop_action">Stop background</string>
+    <string name="notif_prefix_charging">⚡ Charging</string>
+    <string name="notif_prefix_discharging">🔋 Discharging</string>
+
+    <!-- v3.11: Battery Protection Alerts -->
+    <string name="alert_channel_name">Battery Protection Alerts</string>
+    <string name="alert_channel_desc">Alerts when battery reaches 80–85%, overheats (&gt;42°C), or charger drops to 5V</string>
+    <string name="alert_charge_limit_title">Battery reached %1$d%%</string>
+    <string name="alert_charge_limit_body">Target limit (%1$d%%) reached — unplug to preserve battery lifespan.</string>
+    <string name="alert_overheat_title">Battery overheat: %1$s</string>
+    <string name="alert_overheat_body">Temperature exceeded 42°C — consider pausing heavy use or unplugging.</string>
+    <string name="alert_drop_5v_title">Charger dropped to 5V</string>
+    <string name="alert_drop_5v_body">Fast charging fell back to slow 5V — check cable, port, or charger temperature.</string>
+    <string name="alert_btn_dismiss">Dismiss</string>
+    <string name="section_battery_protection">BATTERY PROTECTION ALERTS</string>
+    <string name="protection_subtitle">Chime &amp; notify at 80–85%, &gt;42°C overheat, or 5V drop</string>
+    <string name="protection_target_label">Charge limit alert:</string>
+    <string name="protection_rules_summary">Overheat &gt;%1$d°C • Slow 5V drop alert</string>
+    <string name="protection_5v_on">5V Drop: ON</string>
+    <string name="protection_5v_off">5V Drop: OFF</string>
+
+    <!-- v3.11: ETA & Rootless Battery Health -->
+    <string name="section_eta_health">CHARGING ETA &amp; BATTERY HEALTH</string>
+    <string name="eta_to_80_label">Est. time to 80%</string>
+    <string name="eta_to_100_label">Est. time to 100%</string>
+    <string name="eta_reached">Reached ✓</string>
+    <string name="eta_not_charging">Plug in to estimate</string>
+    <string name="eta_calculating">Calculating…</string>
+    <string name="eta_hours_mins">~%1$dh %2$dm</string>
+    <string name="eta_mins_only">~%1$d min</string>
+    <string name="health_est_with_pct">Est. capacity (No Root): %1$s / %2$s mAh (~%3$s • %4$d cycles)</string>
+    <string name="health_est_mah_only">Est. capacity (No Root): ~%1$s mAh (%2$d cycles)</string>
+    <string name="health_est_collecting">Battery health (No Root): Collecting charge cycles (charge ≥10% to update)…</string>
+
+    <!-- v3.11: 10-Second Calibration Wizard -->
+    <string name="wizard_title">10-Second Sensor Calibration</string>
+    <string name="wizard_desc">Automatically detects whether your Android device reports battery current in µA or mA and whether the +/- sign is inverted.</string>
+    <string name="wizard_progress">Sampling sensor: %1$d / %2$d sec…</string>
+    <string name="wizard_live_sample">Raw CURRENT_NOW = %1$d (%2$s)</string>
+    <string name="wizard_state_charging">Charging</string>
+    <string name="wizard_state_discharging">Discharging</string>
+    <string name="wizard_sign_normal">Standard (+ charge)</string>
+    <string name="wizard_sign_inverted">Inverted (auto-fixed)</string>
+    <string name="wizard_result_ok">✓ Calibration ready!\n• Unit: %1$s\n• Sign: %2$s\n• Median raw: %3$d</string>
+    <string name="wizard_result_fail">Sensor returned 0 during sampling. Keep defaults or try again while charging.</string>
+    <string name="wizard_btn_apply">Save &amp; Apply</string>
+    <string name="wizard_btn_skip">Skip</string>
+    <string name="wizard_recalibrate_hint">Wrong wattage or inverted current?</string>
+    <string name="wizard_btn_open">Calibrate (10s)</string>
+
+    <!-- v3.11: Friendly Standard Mode & Advanced Mode Guide -->
+    <string name="friendly_power_subtitle">Real-time battery power • Daily battery protection active</string>
+    <string name="section_advanced_mode">ADVANCED MODE (SHIZUKU / ROOT)</string>
+    <string name="advanced_mode_current">Current: %1$s • Tap to switch or view setup guide</string>
+    <string name="guide_toggle_show">📖 Show step-by-step setup guide (Shizuku / Root) ▼</string>
+    <string name="guide_toggle_hide">📖 Hide step-by-step setup guide ▲</string>
+    <string name="guide_shizuku_title">Step-by-step: Mode 2 — ADB (Shizuku)</string>
+    <string name="guide_shizuku_steps">1. Install Shizuku and enable Wireless Debugging in Developer Options.\n2. Pair &amp; start Shizuku service.\n3. Select Mode 2 above and tap Grant Shizuku.</string>
+    <string name="guide_root_title">Step-by-step: Mode 3 — Root (SukiSU / KernelSU / Magisk / APatch)</string>
+    <string name="guide_root_steps">1. Open your Root manager (SukiSU / KernelSU / Magisk / APatch) → Superuser.\n2. Enable Root for Battery Power Monitor (toggle Off→On if reinstalled).\n3. Force-close &amp; reopen this app, then select Mode 3.</string>
+
+    <!-- v3.12 (PRO): 1. A/B Comparison & 2. Interactive Multi-Axis Chart -->
+    <string name="pro_btn_close">Close</string>
+    <string name="pro_btn_open_live_chart">📊 Interactive Multi-Axis Chart (PRO)</string>
+    <string name="pro_btn_session_chart">📊 Chart</string>
+    <string name="pro_btn_compare_ab">⚖️ Compare A/B Chargers &amp; Cables (PRO)</string>
+    <string name="pro_chart_dialog_title">PRO • INTERACTIVE MULTI-AXIS CHART</string>
+    <string name="pro_chart_live_subtitle">Live Recording Stream</string>
+    <string name="pro_chart_need_more_samples">At least 2 samples are required to draw the interactive chart.</string>
+    <string name="pro_chart_point_header">Bat %1$d%% • %2$s</string>
+    <string name="pro_chart_gesture_hint">Pinch with 2 fingers to zoom (up to 6x), drag to pan/scrub, or tap any point to inspect W / V / A / °C.</string>
+
+    <string name="pro_ab_title">PRO • A/B CHARGER &amp; CABLE COMPARISON</string>
+    <string name="pro_ab_subtitle">Overlay Charging Curves &amp; Charging Score</string>
+    <string name="pro_ab_range_20_80">20%% ➔ 80%% Window</string>
+    <string name="pro_ab_range_full">Full Session</string>
+    <string name="pro_ab_tap_switch">Switch ↻</string>
+    <string name="pro_ab_winner_a">Session A wins — Charging Score %1$d vs %2$d</string>
+    <string name="pro_ab_winner_b">Session B wins — Charging Score %1$d vs %2$d</string>
+    <string name="pro_ab_winner_tie">Tie — Both scored %1$d/100</string>
+    <string name="pro_ab_row_score">Charging Score</string>
+    <string name="pro_ab_row_avg_power">Avg Power</string>
+    <string name="pro_ab_row_peak_power">Peak Power</string>
+    <string name="pro_ab_row_max_temp">Max Temp</string>
+    <string name="pro_ab_row_duration">Duration</string>
+
+    <!-- v3.12 (PRO): 3. Floating Overlay HUD -->
+    <string name="pro_hud_section_title">PRO • FLOATING OVERLAY HUD</string>
+    <string name="pro_hud_subtitle">Mini floating meter over games &amp; apps (drag to move, tap to compact)</string>
+    <string name="pro_hud_opacity_label">HUD Opacity:</string>
+    <string name="hud_tap_hint">Tap to compact • Drag to move</string>
+
+    <!-- v3.12 (PRO): 4. USB-C Cable Quality Evaluator -->
+    <string name="pro_cable_section_title">PRO • USB-C CABLE QUALITY CHECK</string>
+    <string name="pro_cable_grade_badge">Grade %1$s</string>
+    <string name="pro_cable_idle_title">Waiting for charger connection</string>
+    <string name="pro_cable_idle_desc">Plug in a USB-C charger to check E-Marker (3A vs 5A) and VBUS voltage drop.</string>
+    <string name="pro_cable_5a_title">✓ 5A E-Marker Cable Verified</string>
+    <string name="pro_cable_5a_desc">High-current E-Marker chip active (&gt;3A) with healthy voltage delivery.</string>
+    <string name="pro_cable_3a_cap_title">⚠️ Non-E-Marker Cable (Capped at 3A)</string>
+    <string name="pro_cable_3a_cap_desc">Your %1$dW reference charger supports &gt;60W, but this cable is limiting negotiated current to ~3A (60W ceiling).</string>
+    <string name="pro_cable_drop_bad_title">❌ Abnormal Cable Voltage Drop</string>
+    <string name="pro_cable_drop_bad_desc">High IR voltage drop detected on VBUS — cable has high resistance or worn/dirty connector.</string>
+    <string name="pro_cable_drop_mild_title">ℹ️ Moderate Voltage Drop Under Load</string>
+    <string name="pro_cable_drop_mild_desc">Noticeable VBUS sag under load — acceptable, but a shorter/thicker cable will run cooler.</string>
+    <string name="pro_cable_good_std_title">✓ Healthy Standard USB-C Cable</string>
+    <string name="pro_cable_good_std_desc">Stable VBUS voltage with low line loss within standard 3A specs.</string>
+    <string name="pro_cable_est_pbat_title">✓ Normal Power Transfer (Standard Mode)</string>
+    <string name="pro_cable_est_pbat_desc">Estimated from battery-side power. Switch to Shizuku/Root in Advanced Mode to measure exact VBUS drop &amp; 3A/5A cap.</string>
+    <string name="pro_cable_metric_cap">Cap: %1$s</string>
+    <string name="pro_cable_metric_vdrop">Drop: -%1$s</string>
+    <string name="pro_cable_metric_res">~%1$d mΩ</string>
+</resources>
+

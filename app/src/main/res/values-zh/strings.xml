@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">充电功率监测</string>
+    <string name="app_header_title">Battery Power &amp; Charger Analyzer</string>
+    <string name="app_header_subtitle">功率监测 • 充电器与 PD/PPS/QC 识别 • 自动 CSV 日志</string>
+
+    <!-- Status pill & Tabs -->
+    <string name="status_rec">录制 (%1$d)</string>
+    <string name="status_standby">待机</string>
+    <string name="tab_dashboard">⚡ 功率与协议</string>
+    <string name="tab_chargers">🔌 充电器库 (9 品牌)</string>
+    <string name="tab_history">📈 充电日志 (%1$d)</string>
+
+    <!-- Privilege Modes -->
+    <string name="section_privilege_mode">选择系统权限模式（3 种模式）</string>
+    <string name="mode_normal_short">1. 普通模式</string>
+    <string name="mode_normal_full">模式 1：普通用户模式（标准 API）</string>
+    <string name="mode_normal_desc">不访问内核 sysfs 节点（受 SELinux 限制）。仅使用 Android BatteryManager API 计算电芯侧估算功率（P_bat）并按功率区间推断充电协议。</string>
+    <string name="mode_shizuku_short">2. ADB (Shizuku)</string>
+    <string name="mode_shizuku_full">模式 2：Shizuku ADB 模式（Shell UID 2000）</string>
+    <string name="mode_shizuku_desc">通过 Shizuku API 执行 dumpsys battery 并读取允许 ADB 访问的 sysfs 节点，获取协商电压/电流上限、电量计与 USB-C 状态。</string>
+    <string name="mode_root_short">3. Root 完整</string>
+    <string name="mode_root_full">模式 3：Root 完整权限（Superuser UID 0）</string>
+    <string name="mode_root_desc">通过 su 突破 SELinux 限制，直接读取 /sys/class/power_supply/*（真实 VBUS/IBUS、pd_active、usb_type、real_type、charge_pump、循环次数）。</string>
+    <string name="status_prefix">状态：%1$s</string>
+    <string name="checking_privilege">正在检查 %1$s 权限…</string>
+    <string name="checking_short">检查中…</string>
+    <string name="btn_open_shizuku">打开 Shizuku</string>
+    <string name="btn_grant_shizuku">授予 Shizuku 权限</string>
+    <string name="btn_download_shizuku">下载 Shizuku ↗</string>
+
+    <!-- Power Card -->
+    <string name="state_charging">⚡ 正在充电（%1$s）</string>
+    <string name="state_discharging">🔋 正在放电</string>
+    <string name="plug_ac">AC 电源适配器</string>
+    <string name="plug_usb">USB 接口</string>
+    <string name="plug_wireless">无线充电</string>
+    <string name="plug_dock">底座充电</string>
+    <string name="plug_unplugged">正在放电</string>
+    <string name="health_good">良好</string>
+    <string name="health_overheat">过热</string>
+    <string name="health_dead">损坏</string>
+    <string name="health_over_voltage">过压</string>
+    <string name="health_normal">正常</string>
+
+    <string name="badge_pbat_formula">电芯侧估算功率（P_bat = V_bat × I_bat%1$s）</string>
+    <string name="badge_pbat_comp_suffix"> ×2 补偿</string>
+    <string name="vbus_power_summary">✓ VBUS 接口功率（%1$s）：%2$s（%3$s × %4$s）%5$s</string>
+    <string name="vbus_negotiated_cap_suffix">（协商上限）</string>
+    <string name="vbus_reason_normal">ℹ️ 当前为普通模式：仅计算电芯侧功率（因充电电路损耗通常比充电头输出低 10–20%）。切换至模式 2（Shizuku）或模式 3（Root）可读取 VBUS。</string>
+    <string name="vbus_reason_shizuku">ℹ️ Shizuku 模式：暂未读取到 VBUS/IBUS（请启动 Shizuku 或插入充电器以从 dumpsys 读取协商电压/电流）。提示：请在 Shizuku 中关闭自动禁用 USB 调试。</string>
+    <string name="vbus_reason_root">ℹ️ Root 模式：尚未授予 su 权限。</string>
+    <string name="vbus_reason_root_unplugged">✓ 已启用 Root（UID 0）— 插入充电器即可测量 VBUS 接口功率。</string>
+    <string name="vbus_reason_root_no_ibus">✓ 已启用 Root（UID 0）— 设备 PMIC 未完整暴露 VBUS/IBUS 节点。</string>
+
+    <!-- Cell Series & Compensation -->
+    <string name="label_cell_series">电池串联结构：</string>
+    <string name="btn_cell_1s">1S（单电芯 ~4.4V）</string>
+    <string name="btn_cell_2s">2S（双电芯 ×2）</string>
+    <string name="hint_cell_autodetect">根据 V_bat 自动识别（单电芯 3.0–4.4V；双电芯 ~7.4–8.8V），点击上方按钮可手动切换。</string>
+    <string name="label_comp_2s">2S 机型仅上报单电芯电压（~4V）？</string>
+    <string name="btn_comp_on">×2 电压补偿：开</string>
+    <string name="btn_comp_off">×2 电压补偿：关</string>
+    <string name="hint_comp_2s">仅当设备为 2S 双电芯但 V_bat 仅显示约 4V 时开启，以正确计算 P_bat。</string>
+
+    <!-- Protocol Diagnosis & Metrics -->
+    <string name="section_protocol_diagnosis">充电协议诊断</string>
+    <string name="metric_ibat_title">电池电流 (I_bat)</string>
+    <string name="metric_ibat_sub">%1$s mA（充电 IC 后）</string>
+    <string name="metric_vbat_title">电池电压 (V_bat)</string>
+    <string name="metric_vbat_sub">单节：%1$s mV（%2$dS）</string>
+    <string name="section_sysfs_probe">内核节点状态：%1$s</string>
+    <string name="label_vbus_voltage">VBUS 接口电压：</string>
+    <string name="label_ibus_current">IBUS 输入电流：</string>
+    <string name="label_protocol_flags">PD/QC 协议标志：</string>
+    <string name="value_unavailable_restricted">不可用（权限受限）</string>
+
+    <!-- Reference Charger Card -->
+    <string name="section_ref_charger">参考对照充电器（手动选择）</string>
+    <string name="btn_change_charger">更换型号 ➔</string>
+    <string name="ref_charger_model_power">型号：%1$s • 标称最高：%2$dW</string>
+    <string name="ref_charger_pdo">PDO/PPS 档位：%1$s</string>
+
+    <!-- Small Metrics & Chart -->
+    <string name="label_battery_level">电量</string>
+    <string name="label_battery_temp">电池温度</string>
+    <string name="label_battery_health">电池健康</string>
+    <string name="chart_title">实时功率变化曲线（最近 60 个样本）</string>
+    <string name="chart_interval">周期：%1$dms</string>
+    <string name="chart_legend_pbat">P_bat（电池侧）</string>
+    <string name="chart_legend_pvbus">P_vbus（接口侧）</string>
+    <string name="chart_x_axis">最近 60 个样本</string>
+    <string name="label_sampling_interval">采样周期：</string>
+
+    <!-- Tab 2: Charger Database -->
+    <string name="brand_all">全部</string>
+    <string name="catalog_note_title">ℹ️ 充电器数据库与主控芯片说明</string>
+    <string name="catalog_note_body">USB-C PD 协议不会向手机传输充电器商品名称或内部芯片型号。以下数据库整理自厂商规格与 ChargerLAB 拆解报告，便于您手动选择被测充电器并核对 PDO/PPS 档位。</string>
+    <string name="badge_comparing">✓ 对照中</string>
+    <string name="label_model_code">型号代码：%1$s</string>
+    <string name="label_verification">验证来源：%1$s</string>
+    <string name="spec_ports_size">接口配置与尺寸：</string>
+    <string name="spec_primary_ic">主控芯片 (PWM/PFC)：</string>
+    <string name="spec_protocol_ic">协议芯片：</string>
+    <string name="spec_power_fet">功率器件 (GaN/MOS)：</string>
+    <string name="spec_pdo">标称 PDO 档位：</string>
+    <string name="spec_pps_avs">PPS / AVS 范围：</string>
+    <string name="label_source">🔗 来源：%1$s</string>
+    <string name="btn_open_source">查看来源 ↗</string>
+
+    <!-- Tab 3: History & CSV -->
+    <string name="history_streaming_title">实时流式写入 CSV（前台服务）</string>
+    <string name="history_streaming_desc">每个采样点（含普通 / Shizuku / Root 模式）均实时追加写入本地 .csv 文件。</string>
+    <string name="history_status_recording">状态：正在实时写入 CSV…</string>
+    <string name="history_status_waiting">状态：等待插入充电器</string>
+    <string name="btn_stop_save_session">立即停止并保存</string>
+    <string name="btn_start_manual_session">手动开始记录</string>
+    <string name="history_live_stream_title">实时数据流（显示 %1$d/120 条 — 全部样本已写入 CSV）</string>
+    <string name="col_time">时间</string>
+    <string name="col_temp_lvl">温度/电量</string>
+    <string name="history_empty_samples">插入充电器或点击“手动开始记录”以采集样本…</string>
+    <string name="history_saved_sessions">已保存的充电记录（%1$d）</string>
+    <string name="btn_clear_all_history">🗑️ 清空历史与 CSV 文件</string>
+    <string name="history_empty_sessions">暂无已保存的充电记录。</string>
+    <string name="session_level_range">电量：%1$d%% ➔ %2$d%%</string>
+    <string name="session_stats_line">峰值 P_bat：%1$s • 均功 P_bat：%2$s • 最高温：%3$s • %4$d 样本</string>
+    <string name="session_file_label">文件：%1$s</string>
+    <string name="btn_share_csv">📤 分享 / 打开 CSV</string>
+
+    <!-- Delete Confirmation Dialog -->
+    <string name="dialog_delete_title">清空全部历史？</string>
+    <string name="dialog_delete_body">所有已保存的充电记录与 CSV 文件将被永久删除且无法恢复。</string>
+    <string name="dialog_delete_confirm">删除</string>
+    <string name="dialog_cancel">取消</string>
+
+    <!-- Share CSV & Service Notification -->
+    <string name="share_csv_subject">充电记录日志 %1$s</string>
+    <string name="share_csv_chooser">分享或打开 CSV 文件</string>
+    <string name="notif_channel_name">充电功率监测与 CSV 记录</string>
+    <string name="notif_channel_desc">息屏时保持功率监测与 CSV 写入持续运行</string>
+    <string name="notif_initializing">正在初始化功率监测…</string>
+    <string name="notif_stop_action">停止后台运行</string>
+    <string name="notif_prefix_charging">⚡ 充电</string>
+    <string name="notif_prefix_discharging">🔋 放电</string>
+
+    <!-- v3.11: 电池保护提醒 -->
+    <string name="alert_channel_name">电池保护提醒</string>
+    <string name="alert_channel_desc">电量达到 80–85%、过热（&gt;42°C）或掉回 5V 慢充时响铃并通知</string>
+    <string name="alert_charge_limit_title">电量已达 %1$d%%</string>
+    <string name="alert_charge_limit_body">已达到保护上限（%1$d%%），建议拔掉充电器以延长电池寿命。</string>
+    <string name="alert_overheat_title">电池过热警告：%1$s</string>
+    <string name="alert_overheat_body">电池温度超过 42°C，建议暂停高负载使用或暂时停止充电。</string>
+    <string name="alert_drop_5v_title">充电器已降回 5V</string>
+    <string name="alert_drop_5v_body">快充已回落至 5V 慢充，请检查数据线、接口或充电头温度。</string>
+    <string name="alert_btn_dismiss">知道了</string>
+    <string name="section_battery_protection">电池保护提醒</string>
+    <string name="protection_subtitle">达 80–85%、过热 &gt;42°C 或降回 5V 时响铃通知</string>
+    <string name="protection_target_label">充电上限提醒：</string>
+    <string name="protection_rules_summary">过热 &gt;%1$d°C • 5V 降速提醒</string>
+    <string name="protection_5v_on">5V 降速提醒：开</string>
+    <string name="protection_5v_off">5V 降速提醒：关</string>
+
+    <!-- v3.11: 充满预计时间与免 Root 电池健康 -->
+    <string name="section_eta_health">充满预计时间与电池健康</string>
+    <string name="eta_to_80_label">充至 80% 预计</string>
+    <string name="eta_to_100_label">充满 100% 预计</string>
+    <string name="eta_reached">已达到 ✓</string>
+    <string name="eta_not_charging">插入充电器以估算</string>
+    <string name="eta_calculating">计算中…</string>
+    <string name="eta_hours_mins">约 %1$d 小时 %2$d 分</string>
+    <string name="eta_mins_only">约 %1$d 分钟</string>
+    <string name="health_est_with_pct">估算容量（免 Root）：%1$s / %2$s mAh（约 %3$s • %4$d 周期）</string>
+    <string name="health_est_mah_only">估算容量（免 Root）：约 %1$s mAh（%2$d 周期）</string>
+    <string name="health_est_collecting">电池健康（免 Root）：正在采集充电周期（单次充电 ≥10% 后更新）…</string>
+
+    <!-- v3.11: 10 秒校准向导 -->
+    <string name="wizard_title">10 秒传感器自动校准</string>
+    <string name="wizard_desc">自动识别您设备的电流单位（µA 或 mA）以及正负号是否反转。</string>
+    <string name="wizard_progress">正在采集样本：%1$d / %2$d 秒…</string>
+    <string name="wizard_live_sample">原始 CURRENT_NOW = %1$d（%2$s）</string>
+    <string name="wizard_state_charging">充电中</string>
+    <string name="wizard_state_discharging">放电中</string>
+    <string name="wizard_sign_normal">标准（充电为正）</string>
+    <string name="wizard_sign_inverted">反向（已自动修正）</string>
+    <string name="wizard_result_ok">✓ 校准完成！\n• 单位：%1$s\n• 符号：%2$s\n• 原始中位数：%3$d</string>
+    <string name="wizard_result_fail">采样期间传感器返回 0，请保留默认设置或在充电时重试。</string>
+    <string name="wizard_btn_apply">保存并应用</string>
+    <string name="wizard_btn_skip">跳过</string>
+    <string name="wizard_recalibrate_hint">功率异常或电流正负相反？</string>
+    <string name="wizard_btn_open">重新校准 (10s)</string>
+
+    <!-- v3.11: 普通模式友好界面与专业模式向导 -->
+    <string name="friendly_power_subtitle">实时电池功率 • 日常电池保护助手已开启</string>
+    <string name="section_advanced_mode">专业模式（Shizuku / Root）</string>
+    <string name="advanced_mode_current">当前：%1$s • 点击切换或查看配置步骤</string>
+    <string name="guide_toggle_show">📖 查看 Shizuku / Root 分步配置指南 ▼</string>
+    <string name="guide_toggle_hide">📖 收起配置指南 ▲</string>
+    <string name="guide_shizuku_title">分步指南：模式 2 — ADB（Shizuku）</string>
+    <string name="guide_shizuku_steps">1. 安装 Shizuku 并在开发者选项中开启无线调试。\n2. 配对并启动 Shizuku 服务。\n3. 在上方选择模式 2 并点击“授予 Shizuku 权限”。</string>
+    <string name="guide_root_title">分步指南：模式 3 — Root（SukiSU / KernelSU / Magisk / APatch）</string>
+    <string name="guide_root_steps">1. 打开 Root 管理器（SukiSU / KernelSU / Magisk / APatch）→ 超级用户。\n2. 为本应用开启 Root 权限（重装后请先关闭再重新开启）。\n3. 强行停止并重新打开本应用，然后选择模式 3。</string>
+
+    <!-- v3.12 (PRO): 1. A/B 对比 & 2. 多轴交互图表 -->
+    <string name="pro_btn_close">关闭</string>
+    <string name="pro_btn_open_live_chart">📊 打开多轴交互图表 (PRO)</string>
+    <string name="pro_btn_session_chart">📊 图表</string>
+    <string name="pro_btn_compare_ab">⚖️ A/B 充电器与线材对比 (PRO)</string>
+    <string name="pro_chart_dialog_title">PRO • 多轴交互功率图表</string>
+    <string name="pro_chart_live_subtitle">当前实时记录</string>
+    <string name="pro_chart_need_more_samples">至少需要 2 个采样点才能绘制交互图表。</string>
+    <string name="pro_chart_point_header">电量 %1$d%% • %2$s</string>
+    <string name="pro_chart_gesture_hint">双指捏合缩放（最高 6x），横向拖动平移，点击任意位置查看精确 W / V / A / °C。</string>
+
+    <string name="pro_ab_title">PRO • A/B 充电器与数据线对比</string>
+    <string name="pro_ab_subtitle">叠加充电曲线与 Charging Score 评分</string>
+    <string name="pro_ab_range_20_80">20%% ➔ 80%% 标准区间</string>
+    <string name="pro_ab_range_full">完整记录</string>
+    <string name="pro_ab_tap_switch">切换记录 ↻</string>
+    <string name="pro_ab_winner_a">记录 A 胜出 — 评分 %1$d 对比 %2$d</string>
+    <string name="pro_ab_winner_b">记录 B 胜出 — 评分 %1$d 对比 %2$d</string>
+    <string name="pro_ab_winner_tie">平局 — 双方均获 %1$d/100 分</string>
+    <string name="pro_ab_row_score">综合评分 (Score)</string>
+    <string name="pro_ab_row_avg_power">平均功率</string>
+    <string name="pro_ab_row_peak_power">峰值功率</string>
+    <string name="pro_ab_row_max_temp">最高温度</string>
+    <string name="pro_ab_row_duration">充电用时</string>
+
+    <!-- v3.12 (PRO): 3. 悬浮窗 HUD -->
+    <string name="pro_hud_section_title">PRO • 悬浮功率小窗 (HUD)</string>
+    <string name="pro_hud_subtitle">在游戏与其他应用上方悬浮显示功率（拖动移动，点击折叠）</string>
+    <string name="pro_hud_opacity_label">悬浮窗不透明度：</string>
+    <string name="hud_tap_hint">点击折叠 • 拖动移动</string>
+
+    <!-- v3.12 (PRO): 4. USB-C 线材质量评估 -->
+    <string name="pro_cable_section_title">PRO • USB-C 数据线质量评估</string>
+    <string name="pro_cable_grade_badge">%1$s 级</string>
+    <string name="pro_cable_idle_title">等待连接充电器</string>
+    <string name="pro_cable_idle_desc">插入 USB-C 充电器以检测 E-Marker 芯片（3A/5A）与线材压降。</string>
+    <string name="pro_cable_5a_title">✓ 已验证 5A E-Marker 数据线</string>
+    <string name="pro_cable_5a_desc">已激活大电流 E-Marker（&gt;3A），压降表现良好。</string>
+    <string name="pro_cable_3a_cap_title">⚠️ 无 E-Marker 线材（受限于 3A）</string>
+    <string name="pro_cable_3a_cap_desc">当前参考充电器（%1$dW）支持 &gt;60W，但该线材将协商电流限制在约 3A（最高 60W）。</string>
+    <string name="pro_cable_drop_bad_title">❌ 线材压降异常（内阻偏高）</string>
+    <string name="pro_cable_drop_bad_desc">负载下 VBUS 压降过大，可能是线材过细/过长或接口接触不良。</string>
+    <string name="pro_cable_drop_mild_title">ℹ️ 高负载下存在轻微压降</string>
+    <string name="pro_cable_drop_mild_desc">VBUS 存在一定压降，仍可正常使用，更换低内阻短线可减少发热。</string>
+    <string name="pro_cable_good_std_title">✓ 标准 3A USB-C 数据线良好</string>
+    <string name="pro_cable_good_std_desc">VBUS 电压稳定，3A 标准电流范围内损耗较低。</string>
+    <string name="pro_cable_est_pbat_title">✓ 供电正常（普通模式估算）</string>
+    <string name="pro_cable_est_pbat_desc">基于电芯功率估算。在专业模式启用 Shizuku/Root 可精确测量 VBUS 压降与 3A/5A 上限。</string>
+    <string name="pro_cable_metric_cap">电流上限：%1$s</string>
+    <string name="pro_cable_metric_vdrop">压降：-%1$s</string>
+    <string name="pro_cable_metric_res">约 %1$d mΩ</string>
+</resources>
+

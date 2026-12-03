@@ -298,14 +298,29 @@ object PrivilegedTelemetryEngine {
     private const val SHIZUKU_CMD_TIMEOUT_MS = 3000L
     private const val SHIZUKU_MAX_BACKOFF_MS = 8000L
     private const val SHIZUKU_STALE_MAX_AGE_MS = 60_000L
-    private const val ROOT_CMD_TIMEOUT_MS = 1800L
+    // v3.9.1: lệnh đọc Root 1,8s -> 5s (máy chậm hay timeout rồi bị báo nhầm "chưa
+    // Root"); bắt tay 2s -> 20s (đủ thời gian bấm "Cho phép" ở hộp thoại Superuser).
+    private const val ROOT_CMD_TIMEOUT_MS = 5000L
+    private const val ROOT_HANDSHAKE_TIMEOUT_MS = 20_000L
+    private const val ROOT_STALE_MAX_AGE_MS = 60_000L
+
+    // v3.9.1: từ giờ cả service lẫn vòng poll UI đều có thể probe Root — mọi
+    // thao tác với rootShell và trạng thái Root đi qua khóa này.
+    private val rootLock = Any()
+    private var rootFailures = 0
+    private var nextRootRetryAtMs = 0L
+    private var lastRootFailureReason = ""
+    private var lastGoodRootReport: SysfsProbeReport? = null
+    private var lastGoodRootAtMs = 0L
 
     /** v3.8: hủy mọi shell thường trực (gọi khi service dừng) để không rò tiến trình. */
     fun shutdown() {
         shizukuShell?.destroy()
         shizukuShell = null
-        rootShell?.destroy()
-        rootShell = null
+        synchronized(rootLock) {
+            rootShell?.destroy()
+            rootShell = null
+        }
     }
 
     // v3.8: Client cho UserService chính thức (bindUserService). Bind bất đồng bộ:
@@ -512,41 +527,107 @@ object PrivilegedTelemetryEngine {
         )
     }
 
-    private fun openRootShell(): RootShellSession? {
+    /**
+     * v3.9.1: mở (hoặc tái dùng) shell su. Gọi khi ĐANG giữ [rootLock].
+     * - Thử lần lượt [SU_CANDIDATES]; chỉ chuyển sang đường dẫn kế khi spawn
+     *   lỗi (không có file). Đã spawn được mà bị từ chối thì dừng luôn — thử tiếp
+     *   chỉ làm hiện thêm hộp thoại Superuser.
+     * - Bắt tay bằng `id -u` và xác minh UID 0 (trước đây chỉ echo, 2s).
+     * - Thất bại thì giãn cách thử lại 5s -> 10s -> 30s.
+     */
+    private fun openRootShellLocked(): RootShellSession? {
         rootShell?.let { existing ->
             if (existing.isAlive) return existing
             existing.destroy()
             rootShell = null
         }
-        return try {
-            val process = Runtime.getRuntime().exec("su")
-            val session = RootShellSession(process)
-            // Bắt tay: shell phải phản hồi thì mới đưa vào dùng.
-            val hello = session.run("echo BPM_SHELL_OK", 2000L)
-            if (hello.failure != null || !hello.output.contains("BPM_SHELL_OK")) {
-                session.destroy()
-                null
-            } else {
-                rootShell = session
-                session
+        if (SystemClock.elapsedRealtime() < nextRootRetryAtMs) return null
+
+        var reason = "Không tìm thấy lệnh su trên máy (máy chưa Root, hoặc trình quản lý Root chưa cho app dùng su)"
+        for (suPath in SU_CANDIDATES) {
+            val process = try {
+                ProcessBuilder(suPath).start()
+            } catch (_: Throwable) {
+                continue
             }
-        } catch (_: Throwable) {
-            null
+            val session = RootShellSession(process)
+            val hello = session.run(ROOT_HANDSHAKE_SCRIPT, ROOT_HANDSHAKE_TIMEOUT_MS)
+            val verdict = parseRootHandshake(hello.output)
+            if (hello.failure == null && verdict == RootHandshakeResult.OK) {
+                rootShell = session
+                rootFailures = 0
+                nextRootRetryAtMs = 0L
+                lastRootFailureReason = ""
+                return session
+            }
+            session.destroy()
+            reason = when {
+                hello.failure == "TIMEOUT" ->
+                    "su không phản hồi sau ${ROOT_HANDSHAKE_TIMEOUT_MS / 1000}s (chưa bấm 'Cho phép' trong hộp thoại Superuser?)"
+                verdict == RootHandshakeResult.NOT_UID0 ->
+                    "su chạy nhưng không phải UID 0 ($suPath) — bản su này không cấp quyền Root thật"
+                else ->
+                    "Trình quản lý Root đã từ chối quyền su ($suPath)"
+            }
+            break
         }
+        rootFailures++
+        nextRootRetryAtMs = SystemClock.elapsedRealtime() + rootRetryBackoffMs(rootFailures)
+        lastRootFailureReason = reason
+        return null
+    }
+
+    private sealed class RootExec {
+        /** Không mở được shell su UID 0. */
+        data class NoRoot(val reason: String) : RootExec()
+        /** Đã có Root nhưng lệnh đọc lần này lỗi (timeout/shell chết). */
+        data class CommandFailed(val reason: String) : RootExec()
+        data class Ok(val output: String) : RootExec()
     }
 
     // v3.8: chạy lệnh qua shell Root thường trực (timeout thật + xả stderr);
     // shell kẹt/chết thì hủy hẳn để lần sau mở shell mới sạch.
-    private fun execRootCommand(cmd: String): Pair<Boolean, String> {
-        val session = openRootShell() ?: return false to ""
+    // v3.9.1: tách "chưa có Root" khỏi "lệnh đọc lỗi", và output rỗng (ROM không
+    // xuất node nào) KHÔNG còn bị coi là mất Root.
+    private fun execRootCommand(cmd: String): RootExec = synchronized(rootLock) {
+        val session = openRootShellLocked()
+        if (session == null) {
+            val waitMs = nextRootRetryAtMs - SystemClock.elapsedRealtime()
+            val retryTxt = if (waitMs > 0) " — tự thử lại sau ${(waitMs + 999) / 1000}s" else ""
+            return@synchronized RootExec.NoRoot(lastRootFailureReason + retryTxt)
+        }
         val result = session.run(cmd, ROOT_CMD_TIMEOUT_MS)
         if (result.failure != null) {
             session.destroy()
             rootShell = null
-            return false to ""
+            val why = when (result.failure) {
+                "TIMEOUT" -> "lệnh đọc không xong sau ${ROOT_CMD_TIMEOUT_MS / 1000}s"
+                "SHELL_EOF", "SHELL_DEAD" -> "shell su đã đóng"
+                else -> result.failure
+            }
+            return@synchronized RootExec.CommandFailed(why)
         }
-        val text = result.output.trim()
-        return if (text.isNotBlank()) true to text else false to ""
+        RootExec.Ok(result.output.trim())
+    }
+
+    /** v3.9.1: đã có Root nhưng lần đọc này lỗi — giữ số đo tốt cuối (≤ 60s). */
+    private fun rootStaleReport(reason: String): SysfsProbeReport {
+        val last = lastGoodRootReport
+        val now = SystemClock.elapsedRealtime()
+        if (last != null && now - lastGoodRootAtMs <= ROOT_STALE_MAX_AGE_MS) {
+            val ageSec = (now - lastGoodRootAtMs) / 1000
+            return last.copy(
+                privilegeStatusText = "✓ Root UID 0 — lần đọc này lỗi ($reason), đang giữ số đo cuối từ ${ageSec}s trước, sẽ thử lại"
+            )
+        }
+        return SysfsProbeReport(
+            activeMode = AppPrivilegeMode.ROOT_FULL,
+            privilegeStatusText = "✓ Đã có Root (UID 0) nhưng lệnh đọc sysfs lỗi: $reason — sẽ thử lại",
+            isPrivilegeGranted = true,
+            vbusSourcePath = "Đang đọc lại với quyền Root…",
+            ibusSourcePath = "Đang đọc lại với quyền Root…",
+            kernelProtocolPath = "Đang đọc lại với quyền Root…"
+        )
     }
 
     // v3.9: normalizeUnitToVolt/Amp đã chuyển sang domain/UnitNormalizers.kt
@@ -706,7 +787,10 @@ object PrivilegedTelemetryEngine {
     }
 
     private fun probeRootMode(): SysfsProbeReport {
+        // v3.9.1: dumpsys battery chỉ gọi 1 lần (trước đây 2 lần -> hay timeout);
+        // `true` cuối script để mã thoát luôn 0 dù không tìm thấy node nào.
         val script = """
+            d=${'$'}(dumpsys battery 2>/dev/null)
             for p in /sys/class/power_supply/usb/voltage_now /sys/class/power_supply/main-charger/voltage_now /sys/class/power_supply/ac/voltage_now /sys/class/power_supply/charge_pump_master/cp_vbus /sys/class/power_supply/wireless/voltage_now; do
               if [ -f "${'$'}p" ]; then echo "VBUS:${'$'}p:${'$'}(cat ${'$'}p 2>/dev/null)"; break; fi
             done
@@ -725,21 +809,23 @@ object PrivilegedTelemetryEngine {
             for p in /sys/class/power_supply/battery/charge_full_design /sys/class/power_supply/bms/charge_full_design; do
               if [ -f "${'$'}p" ]; then echo "DESIGN:${'$'}(cat ${'$'}p 2>/dev/null)"; break; fi
             done
-            v=${'$'}(dumpsys battery 2>/dev/null | grep "Max charging voltage" | cut -d: -f2 | tr -d ' '); [ -n "${'$'}v" ] && echo "NEGV:${'$'}v"
-            i=${'$'}(dumpsys battery 2>/dev/null | grep "Max charging current" | cut -d: -f2 | tr -d ' '); [ -n "${'$'}i" ] && echo "NEGI:${'$'}i"
+            v=${'$'}(echo "${'$'}d" | grep "Max charging voltage" | cut -d: -f2 | tr -d ' '); [ -n "${'$'}v" ] && echo "NEGV:${'$'}v"
+            i=${'$'}(echo "${'$'}d" | grep "Max charging current" | cut -d: -f2 | tr -d ' '); [ -n "${'$'}i" ] && echo "NEGI:${'$'}i"
+            true
         """.trimIndent()
 
-        val (rootOk, out) = execRootCommand(script)
-        if (!rootOk) {
-            return SysfsProbeReport(
+        val out = when (val exec = execRootCommand(script)) {
+            is RootExec.NoRoot -> return SysfsProbeReport(
                 activeMode = AppPrivilegeMode.ROOT_FULL,
-                privilegeStatusText = "Không lấy được quyền Root (Thiết bị chưa Root hoặc bạn đã từ chối quyền su)",
+                privilegeStatusText = "Chưa lấy được quyền Root: ${exec.reason}",
                 isPrivilegeGranted = false,
                 vbusSourcePath = "Cần cấp quyền Superuser (su) để đọc",
                 ibusSourcePath = "Cần cấp quyền Superuser (su) để đọc",
                 kernelProtocolPath = "Cần cấp quyền Superuser (su) để đọc",
-                extraDeveloperMetrics = "Nếu máy chưa Root, hãy chuyển sang 'Chế độ 2: ADB (Shizuku)' hoặc 'Chế độ 1: Phổ thông'."
+                extraDeveloperMetrics = "Mở trình quản lý Root (SukiSU / KernelSU / Magisk / APatch) → Superuser → bật quyền cho 'Đo Công Suất Sạc'; app tự thử lại. Nếu máy chưa Root, hãy chuyển sang 'Chế độ 2: ADB (Shizuku)' hoặc 'Chế độ 1: Phổ thông'."
             )
+            is RootExec.CommandFailed -> return rootStaleReport(exec.reason)
+            is RootExec.Ok -> exec.output
         }
 
         // v3.9: parse output gom về domain/ProbeOutputParser.kt.
@@ -788,6 +874,12 @@ object PrivilegedTelemetryEngine {
             // v3.7: áp/dòng đàm phán từ dumpsys (để ghi CSV).
             negotiatedVbusV = negVbusV,
             negotiatedIbusA = negIbusA
-        )
+        ).also { report ->
+            // v3.9.1: lưu làm "số đo tốt cuối" để một lần đọc lỗi không xóa số liệu.
+            synchronized(rootLock) {
+                lastGoodRootReport = report
+                lastGoodRootAtMs = SystemClock.elapsedRealtime()
+            }
+        }
     }
 }

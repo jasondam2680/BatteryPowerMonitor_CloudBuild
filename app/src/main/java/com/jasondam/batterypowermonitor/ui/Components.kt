@@ -1,6 +1,5 @@
 package com.jasondam.batterypowermonitor.ui
 
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,35 +20,37 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.*
-import com.jasondam.batterypowermonitor.domain.*
+import com.jasondam.batterypowermonitor.R
+
 @Composable
 fun AquaSkeuoCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 14.dp,
-    tintColor: Color = Color.White,
-    glassAlpha: Float = 0.52f,
+    @Suppress("UNUSED_PARAMETER") tintColor: Color = Color.White,
+    @Suppress("UNUSED_PARAMETER") glassAlpha: Float = 0.52f,
     specularAccent: Color = Color.White,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val colors = LocalBpmColors.current
     val shape = RoundedCornerShape(cornerRadius)
     val baseMod = modifier
         .shadow(
-            elevation = 2.dp,
+            elevation = if (colors.isDark) 0.dp else 2.dp,
             shape = shape,
             ambientColor = Color.Black.copy(alpha = 0.08f),
             spotColor = Color.Black.copy(alpha = 0.10f)
         )
         .clip(shape)
-        .background(Color.White)
-        .border(BorderStroke(1.dp, Color(0xFFE2E8F0)), shape = shape)
+        .background(colors.cardBackground)
+        .border(BorderStroke(1.dp, colors.border), shape = shape)
         .let { m -> if (onClick != null) m.clickable { onClick() } else m }
 
     Box(modifier = baseMod) {
@@ -77,13 +78,12 @@ fun AquaSegmentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Nút gel Aqua: khi chọn thì là gel xanh bóng, khi không chọn thì là nút kim loại
-    // sáng với chữ tối; khi nhấn (đang chọn) nút trông như bị lõm xuống nhờ viền tối hơn.
+    val colors = LocalBpmColors.current
     val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (isSelected) 2.dp else 4.dp,
+                elevation = if (colors.isDark) 0.dp else if (isSelected) 2.dp else 4.dp,
                 shape = shape,
                 ambientColor = Color.Black.copy(alpha = 0.30f),
                 spotColor = Color.Black.copy(alpha = 0.35f)
@@ -93,29 +93,24 @@ fun AquaSegmentButton(
                 brush = if (isSelected) {
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.45f),
+                            Color.White.copy(alpha = if (colors.isDark) 0.22f else 0.45f),
                             accentColor,
-                            accentColor.copy(alpha = 0.70f)
+                            accentColor.copy(alpha = 0.78f)
                         )
                     )
                 } else {
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White,
-                            Color(0xFFD7DEE8),
-                            Color(0xFFB8C4D4)
+                            colors.segmentUnselectedTop,
+                            colors.segmentUnselectedMid,
+                            colors.segmentUnselectedBottom
                         )
                     )
                 }
             )
             .border(
                 width = 1.dp,
-                color = if (isSelected) Color.Black.copy(alpha = 0.45f) else Color.Black.copy(alpha = 0.30f),
-                shape = shape
-            )
-            .border(
-                width = 1.dp,
-                color = Color.White.copy(alpha = if (isSelected) 0.35f else 0.65f),
+                color = if (isSelected) Color.Black.copy(alpha = 0.40f) else colors.border,
                 shape = shape
             )
             .clickable { onClick() }
@@ -124,8 +119,8 @@ fun AquaSegmentButton(
     ) {
         Text(
             text = text,
-            color = if (isSelected) Color.White else Color(0xFF334155),
-            fontSize = 11.sp,
+            color = if (isSelected) Color.White else colors.segmentUnselectedText,
+            fontSize = 12.sp,
             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -135,31 +130,28 @@ fun AquaSegmentButton(
 
 @Composable
 fun SysfsStatusRow(label: String, value: String, path: String, isOk: Boolean) {
-    Column(modifier = Modifier.padding(vertical = 3.dp)) {
+    val colors = LocalBpmColors.current
+    Column(modifier = Modifier.padding(vertical = 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(text = label, color = Color(0xFF334155), fontSize = 11.sp)
+            Text(text = label, color = colors.textSecondary, fontSize = 12.sp)
             Text(
                 text = value,
-                color = if (isOk) Color(0xFF16A34A) else Color(0xFFDC2626),
-                fontSize = 11.sp,
+                color = if (isOk) colors.accentGreen else colors.accentRed,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
         }
         Text(
             text = path,
-            color = Color(0xFF94A3B8),
-            fontSize = 9.sp,
+            color = colors.textSubtle,
+            fontSize = 12.sp,
             fontFamily = FontFamily.Monospace
         )
     }
 }
-
-// ============================================================================
-// CÁC COMPONENT DÙNG CHUNG (SKEUOMORPHISM + AQUA)
-// ============================================================================
 
 @Composable
 fun MetricCard(
@@ -169,13 +161,14 @@ fun MetricCard(
     subValue: String,
     accentColor: Color
 ) {
+    val colors = LocalBpmColors.current
     AquaSkeuoCard(
         modifier = modifier,
         cornerRadius = 18.dp,
         specularAccent = accentColor
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(text = title, color = Color(0xFF475569), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = title, color = colors.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = mainValue,
@@ -183,7 +176,7 @@ fun MetricCard(
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold
             )
-            Text(text = subValue, color = Color(0xFF0F172A).copy(alpha = 0.8f), fontSize = 11.sp)
+            Text(text = subValue, color = colors.textSecondary, fontSize = 12.sp)
         }
     }
 }
@@ -194,10 +187,11 @@ fun SmallMetricCard(
     label: String,
     value: String
 ) {
+    val colors = LocalBpmColors.current
     AquaSkeuoCard(
         modifier = modifier,
         cornerRadius = 14.dp,
-        specularAccent = Color(0xFF0284C7)
+        specularAccent = colors.accentBlue
     ) {
         Column(
             modifier = Modifier
@@ -205,9 +199,9 @@ fun SmallMetricCard(
                 .padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = label, color = Color(0xFF475569), fontSize = 11.sp)
+            Text(text = label, color = colors.textMuted, fontSize = 12.sp)
             Spacer(modifier = Modifier.height(3.dp))
-            Text(text = value, color = Color(0xFF0F172A), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text(text = value, color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
 }
@@ -218,15 +212,17 @@ fun PowerChart(
     vbusDataPoints: List<Float>,
     modifier: Modifier = Modifier
 ) {
+    val colors = LocalBpmColors.current
+    val xAxisLabel = stringResource(R.string.chart_x_axis)
     Canvas(modifier = modifier) {
         val labelPaint = android.graphics.Paint().apply {
-            color = android.graphics.Color.rgb(0x64, 0x74, 0x8B)
-            textSize = 10.dp.toPx()
+            color = colors.chartLabelArgb
+            textSize = 12.sp.toPx()
             textAlign = android.graphics.Paint.Align.RIGHT
             isAntiAlias = true
         }
-        val leftPad = 36.dp.toPx()
-        val bottomPad = 16.dp.toPx()
+        val leftPad = 42.dp.toPx()
+        val bottomPad = 18.dp.toPx()
         val plotW = size.width - leftPad
         val plotH = size.height - bottomPad
         if (plotW <= 0f || plotH <= 0f) return@Canvas
@@ -237,12 +233,11 @@ fun PowerChart(
         ).maxOrNull() ?: 0f
         val maxVal = allMax.coerceAtLeast(5f) * 1.2f
 
-        // Lưới + nhãn trục Y (0, max/2, max — đơn vị W).
         for (i in 0..2) {
             val frac = i / 2f
             val y = plotH * (1f - frac)
             drawLine(
-                color = Color(0xFF0F172A).copy(alpha = 0.12f),
+                color = colors.chartGrid,
                 start = Offset(leftPad, y),
                 end = Offset(size.width, y),
                 strokeWidth = 1.dp.toPx()
@@ -254,18 +249,16 @@ fun PowerChart(
                 labelPaint
             )
         }
-        // Nhãn trục X.
         val xPaint = android.graphics.Paint(labelPaint).apply {
             textAlign = android.graphics.Paint.Align.CENTER
         }
         drawContext.canvas.nativeCanvas.drawText(
-            "60 mẫu gần nhất",
+            xAxisLabel,
             leftPad + plotW / 2f,
-            size.height - 4.dp.toPx(),
+            size.height - 2.dp.toPx(),
             xPaint
         )
 
-        // Vẽ từng đường, căn điểm mới nhất về mép phải.
         fun drawSeries(points: List<Float>, color: Color) {
             if (points.size < 2) return
             val stepX = plotW / 59f
@@ -279,6 +272,6 @@ fun PowerChart(
         }
 
         drawSeries(vbusDataPoints, Color(0xFFF97316)) // cam: P_vbus
-        drawSeries(batDataPoints, Color(0xFF0284C7)) // xanh: P_bat
+        drawSeries(batDataPoints, colors.accentBlue)  // xanh: P_bat
     }
 }

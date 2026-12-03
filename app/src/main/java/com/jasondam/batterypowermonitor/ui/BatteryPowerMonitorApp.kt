@@ -4,11 +4,12 @@ import android.Manifest
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -18,24 +19,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.*
+import com.jasondam.batterypowermonitor.R
 import com.jasondam.batterypowermonitor.domain.*
+import kotlinx.coroutines.*
 
-// v3.9: MVVM — App chỉ nói chuyện với ViewModel, không chạm TelemetryRepository
-// trực tiếp. ViewModel là facade mỏng: state lấy từ repo, action chuyển xuống repo.
+// v3.9: MVVM — App chỉ nói chuyện với ViewModel.
+// v3.10 (P2): Đa ngôn ngữ VI/EN/ZH, Dark Mode theo hệ thống, cỡ chữ >= 12sp.
 @Composable
 fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
-    // BỐ CỤC V2 (khôi phục từ commit v2.0 72486bd): Scaffold + header trên cùng
-    // chứa tiêu đề, pill REC/STANDBY và TabRow; nội dung chỉ 1 cột duy nhất,
-    // KHÔNG còn cửa sổ song song tablet/landscape, KHÔNG còn thanh overlay nổi.
-    // Chức năng giữ nguyên v3.3.1 (3 chế độ quyền, catalog 29 mẫu, CSV streaming).
     val context = LocalContext.current
+    val colors = LocalBpmColors.current
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -64,11 +63,41 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
     val referenceCharger by viewModel.referenceCharger.collectAsState()
     val savedSessions by viewModel.savedSessions.collectAsState()
     val statusBanner by viewModel.statusBanner.collectAsState()
-    val serviceRunning by viewModel.serviceRunning.collectAsState()
+    val alertConfig by viewModel.alertConfig.collectAsState()
+    val activeAlertMessage by viewModel.activeAlertMessage.collectAsState()
+    val etaAndHealth by viewModel.etaAndHealth.collectAsState()
+    val wizardCompleted by viewModel.wizardCompleted.collectAsState()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsState()
+    val hudRunning by viewModel.hudRunning.collectAsState()
+    val hudOpacity by viewModel.hudOpacity.collectAsState()
+
+    var showCalibrationWizard by remember { mutableStateOf(false) }
+    LaunchedEffect(settingsLoaded, wizardCompleted) {
+        if (settingsLoaded && !wizardCompleted) {
+            showCalibrationWizard = true
+        }
+    }
+
+    // v3.9.1: report đặc quyền do UI tự probe khi service chưa chạy.
+    var uiProbeReport by remember { mutableStateOf<SysfsProbeReport?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val mode = viewModel.privilegeMode.value
+            if (!viewModel.serviceRunning.value) {
+                uiProbeReport = viewModel.probePrivileged(mode)
+            }
+            val waitMs = if (mode == AppPrivilegeMode.NORMAL_USER) viewModel.refreshIntervalMs.value
+                else maxOf(2000L, viewModel.refreshIntervalMs.value)
+            var waited = 0L
+            while (waited < waitMs && viewModel.privilegeMode.value == mode) {
+                delay(200)
+                waited += 200
+            }
+        }
+    }
 
     // v3.8: FGS chỉ chạy khi sạc/ghi — khi app mở mà service chưa chạy, poll nhẹ
-    // sticky ACTION_BATTERY_CHANGED mỗi 1s để UI vẫn sống khi rút sạc. Khi service
-    // đã chạy thì service loop nắm quyền cập nhật, poll này nghỉ.
+    // sticky ACTION_BATTERY_CHANGED mỗi 1s để UI vẫn sống khi rút sạc.
     LaunchedEffect(Unit) {
         val batteryManager = context.getSystemService(BatteryManager::class.java)
         while (true) {
@@ -93,8 +122,18 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                     val scale = batteryStatus.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
                     val plugged = batteryStatus.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
                     val health = batteryStatus.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)
-                    // Khi rút sạc thì xóa số đo VBUS cũ để UI khỏi báo "xác thực" bằng số liệu cũ.
-                    val lastReport = viewModel.telemetry.value.sysfsReport
+                    val currentMode = viewModel.privilegeMode.value
+                    val checkingShort = context.getString(R.string.checking_short)
+                    val lastReport = uiProbeReport?.takeIf { it.activeMode == currentMode }
+                        ?: viewModel.telemetry.value.sysfsReport.takeIf { it.activeMode == currentMode }
+                        ?: SysfsProbeReport(
+                            activeMode = currentMode,
+                            privilegeStatusText = context.getString(R.string.checking_privilege, currentMode.shortTitle),
+                            isPrivilegeGranted = false,
+                            vbusSourcePath = checkingShort,
+                            ibusSourcePath = checkingShort,
+                            kernelProtocolPath = checkingShort
+                        )
                     val report = if (isCharging) lastReport else lastReport.copy(
                         vbusVoltageV = null,
                         ibusCurrentA = null,
@@ -103,6 +142,9 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                         negotiatedVbusV = null,
                         negotiatedIbusA = null
                     )
+                    val vbusPowerW = if (report.vbusVoltageV != null && report.ibusCurrentA != null) {
+                        report.vbusVoltageV * report.ibusCurrentA
+                    } else null
                     viewModel.updateTelemetrySnapshot(
                         context,
                         BatteryTelemetry(
@@ -112,24 +154,26 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                             cellSeriesCount = viewModel.cellSeriesCount.value,
                             effectiveBatPowerW = computeBatPowerW(totalVolt, currentMa / 1000f),
                             sysfsReport = report,
+                            vbusInputPowerW = vbusPowerW,
                             temperatureC = tempTenths / 10f,
                             levelPercent = if (scale > 0) (level * 100) / scale else 0,
                             isCharging = isCharging,
                             plugType = when (plugged) {
-                                BatteryManager.BATTERY_PLUGGED_AC -> "Bộ sạc AC"
-                                BatteryManager.BATTERY_PLUGGED_USB -> "Cổng USB"
-                                BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Sạc không dây"
-                                BatteryManager.BATTERY_PLUGGED_DOCK -> "Đế sạc (Dock)"
-                                else -> "Đang xả pin"
+                                BatteryManager.BATTERY_PLUGGED_AC -> context.getString(R.string.plug_ac)
+                                BatteryManager.BATTERY_PLUGGED_USB -> context.getString(R.string.plug_usb)
+                                BatteryManager.BATTERY_PLUGGED_WIRELESS -> context.getString(R.string.plug_wireless)
+                                BatteryManager.BATTERY_PLUGGED_DOCK -> context.getString(R.string.plug_dock)
+                                else -> context.getString(R.string.plug_unplugged)
                             },
                             healthStatus = when (health) {
-                                BatteryManager.BATTERY_HEALTH_GOOD -> "Tốt"
-                                BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Quá nhiệt"
-                                BatteryManager.BATTERY_HEALTH_DEAD -> "Hỏng"
-                                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Quá áp"
-                                else -> "Bình thường"
+                                BatteryManager.BATTERY_HEALTH_GOOD -> context.getString(R.string.health_good)
+                                BatteryManager.BATTERY_HEALTH_OVERHEAT -> context.getString(R.string.health_overheat)
+                                BatteryManager.BATTERY_HEALTH_DEAD -> context.getString(R.string.health_dead)
+                                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> context.getString(R.string.health_over_voltage)
+                                else -> context.getString(R.string.health_normal)
                             }
-                        )
+                        ),
+                        chargeCounterMicroAh = counterMicroAh
                     )
                 }
             }
@@ -138,7 +182,7 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
     }
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedBrandFilter by remember { mutableStateOf("Tất cả") }
+    var selectedBrandFilter by remember { mutableStateOf(BRAND_ALL_KEY) }
 
     val protocolResult = remember(telemetry) {
         analyzeChargingProtocol(telemetry)
@@ -149,7 +193,7 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(colors.cardBackground)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 Row(
@@ -157,23 +201,23 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Battery Power & Charger Analyzer",
-                            color = Color(0xFF0F172A),
+                            text = stringResource(R.string.app_header_title),
+                            color = colors.textPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
                         Text(
-                            text = "Đo công suất • Nhận diện củ sạc & chuẩn PD/PPS/QC • Tự động lưu Log",
-                            color = Color(0xFF64748B),
-                            fontSize = 11.sp
+                            text = stringResource(R.string.app_header_subtitle),
+                            color = colors.textSubtle,
+                            fontSize = 12.sp
                         )
                     }
-                    // Chỉ báo trạng thái tự động ghi log
+                    Spacer(modifier = Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (isRecording) Color(0xFFDCFCE7) else Color(0xFFF1F5F9)
+                        color = if (isRecording) colors.recBg else colors.standbyBg
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -183,13 +227,17 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (isRecording) Color(0xFF16A34A) else Color(0xFF94A3B8))
+                                    .background(if (isRecording) colors.accentGreen else colors.textSubtle)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isRecording) "REC (${recentSamples.size})" else "STANDBY",
-                                color = if (isRecording) Color(0xFF15803D) else Color(0xFF64748B),
-                                fontSize = 11.sp,
+                                text = if (isRecording) {
+                                    stringResource(R.string.status_rec, recentSamples.size)
+                                } else {
+                                    stringResource(R.string.status_standby)
+                                },
+                                color = if (isRecording) colors.recText else colors.standbyText,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -198,32 +246,31 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Thanh chuyển Tab (kiểu V2, nay trên nền sáng)
                 TabRow(
                     selectedTabIndex = selectedTab,
-                    containerColor = Color(0xFFF1F5F9),
-                    contentColor = Color(0xFF0284C7),
+                    containerColor = colors.surfaceMuted,
+                    contentColor = colors.accentBlue,
                     modifier = Modifier.clip(RoundedCornerShape(12.dp))
                 ) {
                     Tab(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
-                        text = { Text("⚡ Đo & Chuẩn Sạc", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text(stringResource(R.string.tab_dashboard), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
-                        text = { Text("🔌 Củ Sạc (9 Hãng)", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text(stringResource(R.string.tab_chargers), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     )
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
-                        text = { Text("📈 Nhật Ký Sạc (${recentSamples.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        text = { Text(stringResource(R.string.tab_history, recentSamples.size), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                     )
                 }
             }
         },
-        containerColor = Color(0xFFF1F5F9)
+        containerColor = colors.pageBackground
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -245,7 +292,31 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                     vbusPowerHistory = vbusPowerHistory,
                     refreshIntervalMs = refreshIntervalMs,
                     onIntervalChange = { viewModel.setRefreshInterval(it) },
-                    onOpenChargerCatalog = { selectedTab = 1 }
+                    onOpenChargerCatalog = { selectedTab = 1 },
+                    alertConfig = alertConfig,
+                    onAlertConfigChange = { viewModel.updateAlertConfig(it) },
+                    activeAlertMessage = activeAlertMessage,
+                    onDismissAlert = { viewModel.dismissActiveAlert() },
+                    etaAndHealth = etaAndHealth,
+                    onOpenCalibrationWizard = { showCalibrationWizard = true },
+                    hudRunning = hudRunning,
+                    onToggleHud = { enable ->
+                        if (!enable) {
+                            viewModel.stopFloatingHud(context)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            runCatching {
+                                val permIntent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                context.startActivity(permIntent)
+                            }
+                        } else {
+                            viewModel.startFloatingHud(context)
+                        }
+                    },
+                    hudOpacity = hudOpacity,
+                    onHudOpacityChange = { viewModel.setHudOpacity(it) },
                 )
                 1 -> ChargerDatabaseTab(
                     selectedBrand = selectedBrandFilter,
@@ -273,9 +344,23 @@ fun BatteryPowerMonitorApp(viewModel: BatteryMonitorViewModel) {
                         }
                     },
                     onShareCsv = { path -> shareOrOpenCsvFile(context, path) },
-                    onClearHistory = { viewModel.deleteAllSessionsAndCsvFiles(context) }
+                    onClearHistory = { viewModel.deleteAllSessionsAndCsvFiles(context) },
+                    loadSessionSamples = { rec -> viewModel.loadSessionSamples(rec) },
                 )
             }
         }
+    }
+
+    if (showCalibrationWizard) {
+        CalibrationWizardDialog(
+            onApply = { scale, sign ->
+                viewModel.applyQuickCalibration(scale, sign)
+                showCalibrationWizard = false
+            },
+            onDismiss = {
+                viewModel.markWizardCompleted()
+                showCalibrationWizard = false
+            }
+        )
     }
 }
